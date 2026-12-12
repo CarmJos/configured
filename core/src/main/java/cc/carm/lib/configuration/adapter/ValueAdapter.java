@@ -16,8 +16,8 @@ public class ValueAdapter<TYPE>
 
     protected final @NotNull ValueType<TYPE> type;
 
-    protected @Nullable ValueSerializer<TYPE> serializer;
-    protected @Nullable ValueParser<TYPE> deserializer;
+    protected volatile @Nullable ValueSerializer<TYPE> serializer;
+    protected volatile @Nullable ValueParser<TYPE> deserializer;
 
     public ValueAdapter(@NotNull ValueType<TYPE> type) {
         this(type, null, null);
@@ -59,6 +59,7 @@ public class ValueAdapter<TYPE>
         @NotNull ValueType<? super TYPE> type,
         @NotNull TYPE value
     ) throws Exception {
+        ValueSerializer<TYPE> serializer = this.serializer;
         if (serializer == null) throw new UnsupportedOperationException("Serializer is not supported");
         return serializer.serialize(holder, type, value);
     }
@@ -69,8 +70,9 @@ public class ValueAdapter<TYPE>
         @NotNull ValueType<? super TYPE> type,
         @NotNull Object value
     ) throws Exception {
-        if (deserializer == null) throw new UnsupportedOperationException("Deserializer is not supported");
-        return deserializer.parse(holder, type, value);
+        ValueParser<TYPE> parser = this.deserializer;
+        if (parser == null) throw new UnsupportedOperationException("Deserializer is not supported");
+        return parser.parse(holder, type, value);
     }
 
     @Override
@@ -85,4 +87,3 @@ public class ValueAdapter<TYPE>
         return Objects.hashCode(type);
     }
 }
-

@@ -42,10 +42,7 @@ public abstract class ConfigurationFactory<
     protected @NotNull ConfigExceptionHandler exceptionHandler = ConfigExceptionHandler.print();
 
     protected ConfigurationFactory() {
-        this.adapters.register(StandardAdapters.PRIMITIVES);
-        this.adapters.register(StandardAdapters.SECTIONS);
-        this.adapters.register(StandardAdapters.ENUMS);
-        this.adapters.register(StandardAdapters.UUID);
+        StandardAdapters.registerDefaults(this.adapters);
     }
 
     protected abstract SELF self();

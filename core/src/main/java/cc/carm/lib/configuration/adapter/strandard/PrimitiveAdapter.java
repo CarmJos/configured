@@ -2,11 +2,11 @@ package cc.carm.lib.configuration.adapter.strandard;
 
 import cc.carm.lib.configuration.adapter.ValueAdapter;
 import cc.carm.lib.configuration.adapter.ValueParser;
+import cc.carm.lib.configuration.adapter.ValueSerializer;
 import cc.carm.lib.configuration.adapter.ValueType;
 import cc.carm.lib.configuration.function.DataFunction;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
 
 public class PrimitiveAdapter<T> extends ValueAdapter<T> {
 
@@ -35,9 +35,13 @@ public class PrimitiveAdapter<T> extends ValueAdapter<T> {
         return of(Boolean.class, data -> {
             if (data instanceof Boolean) return (Boolean) data;
             String v = data.toString().trim();
-            if (Arrays.stream(TRUE_VALUES).anyMatch(v::equalsIgnoreCase)) return true;
-            else if (Arrays.stream(FALSE_VALUES).anyMatch(v::equalsIgnoreCase)) return false;
-            else throw new IllegalArgumentException("Cannot parse boolean from " + data);
+            for (String alias : TRUE_VALUES) {
+                if (v.equalsIgnoreCase(alias)) return true;
+            }
+            for (String alias : FALSE_VALUES) {
+                if (v.equalsIgnoreCase(alias)) return false;
+            }
+            throw new IllegalArgumentException("Cannot parse boolean from " + data);
         });
     }
 
@@ -114,6 +118,15 @@ public class PrimitiveAdapter<T> extends ValueAdapter<T> {
 
     protected PrimitiveAdapter(@NotNull Class<T> valueType, @NotNull ValueParser<T> deserializer) {
         super(ValueType.of(valueType), (provider, type, value) -> value, deserializer);
+    }
+
+    private PrimitiveAdapter(@NotNull ValueType<T> type, @Nullable ValueSerializer<T> serializer,
+                             @Nullable ValueParser<T> parser) {
+        super(type, serializer, parser);
+    }
+
+    PrimitiveAdapter<T> copy() {
+        return new PrimitiveAdapter<>(type(), serializer(), parser());
     }
 
 }

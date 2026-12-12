@@ -5,6 +5,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,6 +45,13 @@ public abstract class ValueType<T> {
         INTEGER_TYPE, LONG_TYPE, DOUBLE_TYPE, FLOAT_TYPE, BOOLEAN_TYPE, BYTE_TYPE, SHORT_TYPE, CHAR_TYPE
     };
 
+    private static final ClassValue<ValueType<?>> CLASS_TYPES = new ClassValue<ValueType<?>>() {
+        @Override
+        protected ValueType<?> computeValue(Class<?> type) {
+            return ofPrimitiveType(type);
+        }
+    };
+
     @SuppressWarnings("unchecked")
     public static <T> ValueType<T> of(@NotNull T value) {
         return of((Class<T>) value.getClass());
@@ -59,6 +67,7 @@ public abstract class ValueType<T> {
                     return (ValueType<T>) valueType;
                 }
             }
+            return (ValueType<T>) CLASS_TYPES.get(clazz);
         }
         return new ValueType<T>(type) {
         };
@@ -93,23 +102,55 @@ public abstract class ValueType<T> {
      * @return The {@link ValueType}
      */
     public static <T> ValueType<T> of(final Class<?> rawType, final Type... types) {
-        ParameterizedType parameterizedType = new ParameterizedType() {
-            @Override
-            public @NotNull Type @NotNull [] getActualTypeArguments() {
-                return types;
-            }
+        return of(new ParameterizedTypeImpl(rawType, types));
+    }
 
-            @Override
-            public @NotNull Type getRawType() {
-                return rawType;
-            }
+    private static final class ParameterizedTypeImpl implements ParameterizedType {
 
-            @Override
-            public Type getOwnerType() {
-                return null;
+        private final Class<?> rawType;
+        private final Class<?> ownerType;
+        private final Type[] types;
+        private final int hashCode;
+
+        private ParameterizedTypeImpl(Class<?> rawType, Type[] types) {
+            this.rawType = rawType;
+            this.ownerType = rawType == null ? null : rawType.getDeclaringClass();
+            this.types = types.clone();
+            this.hashCode = Arrays.hashCode(this.types) ^ Objects.hashCode(rawType) ^ Objects.hashCode(ownerType);
+        }
+
+        @Override
+        public @NotNull Type @NotNull [] getActualTypeArguments() {
+            return types.clone();
+        }
+
+        @Override
+        public @NotNull Type getRawType() {
+            return rawType;
+        }
+
+        @Override
+        public Type getOwnerType() {
+            return ownerType;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof ParameterizedType)) return false;
+            ParameterizedType type = (ParameterizedType) other;
+            if (!Objects.equals(ownerType, type.getOwnerType()) || !Objects.equals(rawType, type.getRawType())) {
+                return false;
             }
-        };
-        return of(parameterizedType);
+            Type[] arguments = other instanceof ParameterizedTypeImpl
+                ? ((ParameterizedTypeImpl) other).types : type.getActualTypeArguments();
+            return Arrays.equals(types, arguments);
+        }
+
+        @Override
+        public int hashCode() {
+            return hashCode;
+        }
     }
 
     @ApiStatus.Internal

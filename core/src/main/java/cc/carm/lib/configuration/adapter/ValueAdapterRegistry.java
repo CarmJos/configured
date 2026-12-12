@@ -10,11 +10,14 @@ import java.lang.reflect.Array;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ValueAdapterRegistry {
 
+    private static final ValueAdapter<?> NO_ADAPTER = new ValueAdapter<>(ValueType.OBJECT);
+
     protected final Set<ValueAdapter<?>> adapters = new HashSet<>();
-    protected final Map<ValueType<?>, ValueAdapter<?>> adapterCache = new HashMap<>();
+    protected final Map<ValueType<?>, ValueAdapter<?>> adapterCache = new ConcurrentHashMap<>();
 
     public <FROM, TO> void register(@NotNull Class<FROM> from, @NotNull Class<TO> to,
                                     @Nullable DataFunction<FROM, TO> parser,
@@ -22,9 +25,9 @@ public class ValueAdapterRegistry {
         register(ValueType.of(from), ValueType.of(to), parser, serializer);
     }
 
-    public <FROM, TO> void register(@NotNull ValueType<FROM> from, @NotNull ValueType<TO> to,
-                                    @Nullable DataFunction<FROM, TO> parser,
-                                    @Nullable DataFunction<TO, FROM> serializer) {
+    public synchronized <FROM, TO> void register(@NotNull ValueType<FROM> from, @NotNull ValueType<TO> to,
+                                                 @Nullable DataFunction<FROM, TO> parser,
+                                                 @Nullable DataFunction<TO, FROM> serializer) {
         ValueAdapter<FROM> fromAdapter = adapterOf(from);
         if (fromAdapter == null) throw new IllegalArgumentException("No adapter for type " + from);
         register(to,
@@ -33,7 +36,7 @@ public class ValueAdapterRegistry {
         );
     }
 
-    public void register(@NotNull ValueAdapter<?>... adapter) {
+    public synchronized void register(@NotNull ValueAdapter<?>... adapter) {
         adapters.addAll(Arrays.asList(adapter));
         adapterCache.clear();
     }
@@ -42,7 +45,7 @@ public class ValueAdapterRegistry {
         register(ValueType.of(type), serializer);
     }
 
-    public <T> void register(@NotNull ValueType<T> type, @NotNull ValueSerializer<T> serializer) {
+    public synchronized <T> void register(@NotNull ValueType<T> type, @NotNull ValueSerializer<T> serializer) {
         ValueAdapter<T> existing = adapterOf(type);
         if (existing != null) {
             existing.serializer(serializer);
@@ -55,7 +58,7 @@ public class ValueAdapterRegistry {
         register(ValueType.of(type), deserializer);
     }
 
-    public <T> void register(@NotNull ValueType<T> type, @NotNull ValueParser<T> deserializer) {
+    public synchronized <T> void register(@NotNull ValueType<T> type, @NotNull ValueParser<T> deserializer) {
         ValueAdapter<T> existing = adapterOf(type);
         if (existing != null) {
             existing.parser(deserializer);
@@ -64,9 +67,9 @@ public class ValueAdapterRegistry {
         }
     }
 
-    public <T> void register(@NotNull ValueType<T> type,
-                             @Nullable ValueSerializer<T> serializer,
-                             @Nullable ValueParser<T> deserializer) {
+    public synchronized <T> void register(@NotNull ValueType<T> type,
+                                          @Nullable ValueSerializer<T> serializer,
+                                          @Nullable ValueParser<T> deserializer) {
         if (serializer == null && deserializer == null) return;
         ValueAdapter<T> existing = adapterOf(type);
         if (existing != null) {
@@ -81,33 +84,41 @@ public class ValueAdapterRegistry {
         unregister(ValueType.of(type));
     }
 
-    public void unregister(@NotNull ValueType<?> type) {
+    public synchronized void unregister(@NotNull ValueType<?> type) {
         adapters.removeIf(adapter -> adapter.type().equals(type));
         adapterCache.clear();
     }
 
     @SuppressWarnings("unchecked")
     public <T> @Nullable ValueAdapter<T> adapterOf(@NotNull ValueType<T> type) {
-        if (adapterCache.containsKey(type)) {
-            return (ValueAdapter<T>) adapterCache.get(type);
+        ValueAdapter<?> adapter = adapterCache.get(type);
+        if (adapter == null) {
+            adapter = resolveAdapter(type);
         }
+        return adapter == NO_ADAPTER ? null : (ValueAdapter<T>) adapter;
+    }
+
+    // Resolve cache misses under the same lock that guards registration and invalidation.
+    private synchronized ValueAdapter<?> resolveAdapter(ValueType<?> type) {
+        ValueAdapter<?> cached = adapterCache.get(type);
+        if (cached != null) return cached;
 
         for (ValueAdapter<?> adapter : adapters) {
             if (adapter.type().equals(type)) {
                 adapterCache.put(type, adapter);
-                return (ValueAdapter<T>) adapter;
+                return adapter;
             }
         }
 
         for (ValueAdapter<?> adapter : adapters) {
             if (adapter.type().isSubtypeOf(type)) {
                 adapterCache.put(type, adapter);
-                return (ValueAdapter<T>) adapter;
+                return adapter;
             }
         }
 
-        adapterCache.put(type, null);
-        return null;
+        adapterCache.put(type, NO_ADAPTER);
+        return NO_ADAPTER;
     }
 
     public <T> ValueAdapter<T> adapterOf(@NotNull T value) {
