@@ -21,7 +21,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           java-version: '21'
-          distribution: 'adopt'
+          distribution: 'temurin'
           cache: maven
           server-id: github
           server-username: MAVEN_USERNAME
@@ -92,7 +92,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           java-version: '21'
-          distribution: 'adopt'
+          distribution: 'temurin'
           cache: maven
           server-id: central
           server-username: MAVEN_USERNAME
