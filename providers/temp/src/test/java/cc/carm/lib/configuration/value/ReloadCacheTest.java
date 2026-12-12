@@ -4,12 +4,14 @@ import cc.carm.lib.configuration.adapter.ValueAdapter;
 import cc.carm.lib.configuration.adapter.ValueType;
 import cc.carm.lib.configuration.source.ConfigurationHolder;
 import cc.carm.lib.configuration.source.temp.TempConfigFactory;
+import cc.carm.lib.configuration.source.temp.TempSource;
 import cc.carm.lib.configuration.value.standard.ConfiguredList;
 import cc.carm.lib.configuration.value.standard.ConfiguredMap;
 import cc.carm.lib.configuration.value.standard.ConfiguredValue;
 import org.junit.Test;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -79,6 +81,73 @@ public class ReloadCacheTest {
         assertEquals("first", value.resolve());
         assertTrue(value.cacheExpired());
         assertEquals("second", value.resolve());
+        assertFalse(value.cacheExpired());
+    }
+
+    @Test
+    public void changingPathDuringCacheUpdateRequiresAnotherRead() {
+        ConfiguredValue<String> value = new ConfiguredValue<String>(
+            new ValueManifest<>(ValueType.STRING), new ValueAdapter<>(ValueType.STRING)
+        ) {
+            @Override
+            protected String updateCache(String parsed) {
+                if ("first".equals(parsed)) path("b");
+                return super.updateCache(parsed);
+            }
+        };
+        value.initialize(holder, "a");
+        holder.config().set("a", "first");
+        holder.config().set("b", "second");
+
+        assertEquals("first", value.get());
+        assertTrue(value.cacheExpired());
+        assertEquals("second", value.get());
+        assertFalse(value.cacheExpired());
+    }
+
+    @Test
+    public void cacheHitsHonorSourceExpirationWithoutTakingItsMonitor() throws Exception {
+        class ExpiringSource extends TempSource {
+            boolean expired;
+
+            ExpiringSource(ConfigurationHolder<TempSource> owner) {
+                super(owner, new LinkedHashMap<>());
+            }
+
+            @Override
+            public boolean isExpired(long parsedTime) {
+                return expired || super.isExpired(parsedTime);
+            }
+        }
+        ConfigurationHolder<TempSource> expiringHolder = new ConfigurationHolder<TempSource>(
+            holder.adapters(), holder.options(), holder.metadata(), holder.initializer()
+        ) {
+            private final ExpiringSource source = new ExpiringSource(this);
+
+            @Override
+            public ExpiringSource config() {
+                return source;
+            }
+        };
+        ExpiringSource source = (ExpiringSource) expiringHolder.config();
+        ConfiguredValue<String> value = ConfiguredValue.of(String.class);
+        value.initialize(expiringHolder, "name");
+        value.set("cached");
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            synchronized (source) {
+                assertEquals("cached", executor.submit(value::get).get(10, TimeUnit.SECONDS));
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        source.set("name", "refreshed");
+        source.expired = true;
+        assertTrue(value.cacheExpired());
+        assertEquals("refreshed", value.get());
+        source.expired = false;
         assertFalse(value.cacheExpired());
     }
 

@@ -14,8 +14,17 @@ public abstract class CachedConfigValue<T, U> extends ConfigValue<T, U> {
 
     protected volatile @Nullable T cachedValue;
     protected volatile long parsedTime = -1;
-    private volatile Object cachedRevision;
-    private volatile String cachedPath;
+    private volatile CacheBinding cachedBinding;
+
+    private static final class CacheBinding {
+        private final Object revision;
+        private final String path;
+
+        private CacheBinding(Object revision, String path) {
+            this.revision = revision;
+            this.path = path;
+        }
+    }
 
     protected CachedConfigValue(@NotNull ValueManifest<T, U> manifest) {
         super(manifest);
@@ -23,10 +32,18 @@ public abstract class CachedConfigValue<T, U> extends ConfigValue<T, U> {
 
     protected T updateCache(T value) {
         this.cachedValue = value;
-        this.cachedPath = path;
+        String currentPath = path;
         this.parsedTime = System.currentTimeMillis();
-        this.cachedRevision = config().cacheRevision();
+        Object revision = config().cacheRevision();
+        if (!matchesCacheBinding(revision, currentPath)) {
+            this.cachedBinding = new CacheBinding(revision, currentPath);
+        }
         return getCachedValue();
+    }
+
+    private boolean matchesCacheBinding(Object revision, String currentPath) {
+        CacheBinding binding = cachedBinding;
+        return binding != null && binding.revision == revision && binding.path == currentPath;
     }
 
     // Run user parsers outside the source monitor. A late result must not replace a newer write or reload.
@@ -40,7 +57,7 @@ public abstract class CachedConfigValue<T, U> extends ConfigValue<T, U> {
             }
             T result = updateCache(value);
             // A binding can change outside the source monitor, including inside an overridden hook.
-            if (cachedRevision != revision || cachedPath != readPath) cachedRevision = null;
+            if (!matchesCacheBinding(revision, readPath)) cachedBinding = null;
             return result;
         }
     }
@@ -66,7 +83,7 @@ public abstract class CachedConfigValue<T, U> extends ConfigValue<T, U> {
         long parsed = parsedTime;
         if (parsed <= 0) return true;
         ConfigureSource<?, ?, ?> source = config();
-        return cachedRevision != source.cacheRevision() || cachedPath != path || source.isExpired(parsed);
+        return !matchesCacheBinding(source.cacheRevision(), path) || source.isExpired(parsed);
     }
 
     protected final T getDefaultFirst(@Nullable T value) {

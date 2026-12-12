@@ -121,12 +121,14 @@ public class ValueManifest<TYPE, UNIT> {
     }
 
     public @NotNull String path() {
-        if (path != null) return path;
+        String currentPath = path;
+        if (currentPath != null) return currentPath;
         else throw new IllegalStateException("No section path provided for Value(" + type() + ").");
     }
 
     public @NotNull ConfigurationHolder<?> holder() {
-        if (this.holder != null) return this.holder;
+        ConfigurationHolder<?> currentHolder = holder;
+        if (currentHolder != null) return currentHolder;
         throw new IllegalStateException("Value(" + type() + ") does not have a provider.");
     }
 
