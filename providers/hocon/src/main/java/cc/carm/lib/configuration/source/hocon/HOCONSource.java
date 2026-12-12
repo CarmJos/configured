@@ -9,14 +9,16 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
-import java.util.Iterator;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 public class HOCONSource
     extends FileConfigSource<SourcedSection, Map<String, Object>, HOCONSource> {
-    protected @Nullable SourcedSection rootSection;
+    protected volatile @Nullable SourcedSection rootSection;
 
     protected HOCONSource(
         @NotNull ConfigurationHolder<? extends HOCONSource> holder,
@@ -27,10 +29,10 @@ public class HOCONSource
         this.initialize();
     }
 
-    public void initialize() {
+    public synchronized void initialize() {
         try {
             this.initializeFile();
-            this.onReload();
+            super.reload();
         } catch (Exception e) {
             //noinspection CallToPrintStackTrace
             e.printStackTrace();
@@ -52,43 +54,81 @@ public class HOCONSource
         return Objects.requireNonNull(this.rootSection, "Root section is not initialized.");
     }
 
-    public @NotNull String saveToString() {
-        // identity: 创建新的空 typesafe config
-        // accumulator: 将 Section 中的信息为 typesafe config 添加并返回
-        // combiner: 合并两个配置文件
-        Config config = this.getValues(true).entrySet().stream().reduce(
-            ConfigFactory.empty(),
-            (cfg, entry) -> {
-                String key = entry.getKey(); // 源数据 key
-                Object value = entry.getValue(); // 源数据 value
+    public synchronized @NotNull String saveToString() {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : getValues(true).entrySet()) {
+            String key = entry.getKey();
+            ConfigValue value = toConfigValue(entry.getValue());
+            value = value.withOrigin(value.origin().withComments(getHeaderComments(key)));
 
-                ConfigValue result; // 最终转换为 typesafe 的 ConfigValue 类型
-                if (value == null || value instanceof Boolean || value instanceof String || value instanceof Number) {
-                    result = ConfigValueFactory.fromAnyRef(value); // 原始数据类型
-                } else if (value instanceof Iterator) {
-                    result = ConfigValueFactory.fromIterable((Iterable<?>) value);
-                } else if (value instanceof Map) {
-                    //noinspection unchecked
-                    result = ConfigValueFactory.fromMap((Map<String, ?>) value);
-                } else {
-                    result = ConfigValueFactory.fromAnyRef(String.valueOf(value));
-                }
-                List<String> headerComments = HOCONSource.this.getHeaderComments(key); // 获取其注释
-                result = result.withOrigin(result.origin().withComments(headerComments)); // 赋予其注释
-                return cfg.withValue(key, result); // 将其添加到根 config 中
-            },
-            Config::withFallback
-        );
-        return config.root().render(
+            putPath(values, ConfigUtil.splitPath(key), value);
+        }
+        return ConfigValueFactory.fromMap(values).render(
             ConfigRenderOptions.defaults()
                 .setJson(false)
                 .setOriginComments(false)
         );
     }
 
+    @SuppressWarnings("unchecked")
+    private static void putPath(Map<String, Object> parent, List<String> path, ConfigValue value) {
+        // Build ordinary branches in place. Repeated Config.withValue calls copy every sibling.
+        int last = path.size() - 1;
+        for (int i = 0; i < last; i++) {
+            String key = path.get(i);
+            Object child = parent.get(key);
+            if (child instanceof ConfigObject) {
+                // A raw map already stored at this key can carry its own origin and comments.
+                String suffix = ConfigUtil.joinPath(path.subList(i + 1, path.size()));
+                parent.put(key, ((ConfigObject) child).toConfig().withValue(suffix, value).root());
+                return;
+            }
+            if (!(child instanceof Map)) {
+                child = new LinkedHashMap<String, Object>();
+                parent.put(key, child);
+            }
+            parent = (Map<String, Object>) child;
+        }
+        parent.put(path.get(last), value);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ConfigValue toConfigValue(@Nullable Object value) {
+        if (value == null || value instanceof Boolean || value instanceof String || value instanceof Number) {
+            return ConfigValueFactory.fromAnyRef(value);
+        }
+        if (value instanceof List) {
+            return ConfigValueFactory.fromIterable(listValues((List<?>) value));
+        }
+        if (value instanceof Iterable) {
+            return ConfigValueFactory.fromIterable((Iterable<?>) value);
+        }
+        if (value instanceof SourcedSection && ((SourcedSection) value).isEmpty()) {
+            return ConfigValueFactory.fromMap(Collections.emptyMap());
+        }
+        if (value instanceof Map) {
+            return ConfigValueFactory.fromMap((Map<String, ?>) value);
+        }
+        return ConfigValueFactory.fromAnyRef(String.valueOf(value));
+    }
+
+    private static List<Object> listValues(List<?> input) {
+        List<Object> values = new ArrayList<>(input.size());
+        for (Object value : input) {
+            if (value instanceof SourcedSection) {
+                value = ((SourcedSection) value).asMap();
+            } else if (value instanceof List) {
+                value = listValues((List<?>) value);
+            }
+            values.add(value);
+        }
+        return values;
+    }
+
     @Override
-    public void save() throws Exception {
-        this.fileWriter(w -> w.write(HOCONSource.this.saveToString()));
+    public synchronized void save() throws Exception {
+        String output = saveToString();
+        this.fileWriter(w -> w.write(output));
     }
 
     @Override
