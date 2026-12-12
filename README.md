@@ -19,17 +19,17 @@ _**"Once set, Simple get."**_
 A simple, easy-to-use and universal solution for managing, loading, reading,
 and updating configuration files.
 
-Supported **JSON**, **YAML**, **Hocon**, **TOML**, **SQL**, **MongoDB**... and much more!
+Store settings in **JSON**, **YAML**, **HOCON**, **SQL**, **MongoDB** or memory.
 
 ## Features & Advantages
 
-Supported [YAML](providers/yaml), [JSON](providers/json), [HOCON](providers/hocon) and [SQL](providers/sql) 
-based configuration files format.
+Choose a provider for [YAML](providers/yaml), [JSON](providers/gson), [HOCON](providers/hocon),
+[SQL](providers/sql), [MongoDB](providers/mongodb) or [in-memory settings](providers/temp).
 
 - Class-based mechanism for initializing, loading, retrieving, and updating configuration files, ensuring convenience
   and efficiency.
 - Supports manual serialization and deserialization of complex configurations.
-- Offers multiple builder forms for rapid construction of `ConfigValue<?>` objects.
+- Offers builders for typed values, lists and maps.
 - Enables specification of configuration paths, comments, and more via annotations.
 
 ## Development
@@ -38,6 +38,12 @@ For the latest JavaDoc release, [CLICK HERE](https://CarmJos.github.io/configure
 
 For a detailed development guide, see [wiki](https://github.com/CarmJos/configured/wiki).
 
+### Coding agents
+
+Give your agent the [configured-java skill](skills/configured-java/SKILL.md) for Java configuration work.
+The [agent setup guide](.doc/agents.md) includes a download prompt, local installation commands
+and a project rule for using Configured automatically.
+
 ### Preview
 
 To quickly demonstrate the applicability of the project, here are a few practical demonstrations:
@@ -45,7 +51,7 @@ To quickly demonstrate the applicability of the project, here are a few practica
 - [Database configuration.](demo/src/main/java/cc/carm/lib/configuration/demo/DatabaseConfiguration.java)
 - [Demonstration of configurations instance classes.](demo/src/main/java/cc/carm/lib/configuration/demo/tests/conf/DemoConfiguration.java)
 
-Check out all code demonstrations [HERE](demo/src/main/java/cc/carm/lib/configuration/demo/DatabaseConfiguration.java).
+Browse the [demo module](demo/src/main/java/cc/carm/lib/configuration/demo).
 For more examples, see the [Development Guide](.doc/README.md).
 
 ```java
@@ -89,8 +95,7 @@ public class Sample {
     public static void main(String[] args) {
         // 1. Make a configuration provider from a file.
         ConfigurationHolder<?> holder = YAMLConfigFactory.from("target/config.yml")
-                .resourcePath("configs/sample.yml")
-                .indent(4) // Optional: Set the indentation of the configuration file.
+                .indent(2)
                 .build();
 
         // 2. Initialize the configuration classes or instances.
@@ -99,7 +104,7 @@ public class Sample {
         System.out.println("Enabled? -> " + SampleConfig.ENABLED.resolve()); // true
         SampleConfig.ENABLED.set(false);
         System.out.println("And now? -> " + SampleConfig.ENABLED.resolve()); // false
-        // p.s. Changes not save so enable value will still be true in the next run.
+        // Call holder.save() to persist the change. This example only updates memory.
 
         System.out.println("Your name is " + SampleConfig.INFO.NAME.resolve() + " (age=" + SampleConfig.INFO.AGE.resolve() + ")!");
     }
@@ -266,4 +271,3 @@ strong support and active contribution to this project!
 
 This project's source code is licensed under
 the [GNU LESSER GENERAL PUBLIC LICENSE](https://www.gnu.org/licenses/lgpl-3.0.html).
-

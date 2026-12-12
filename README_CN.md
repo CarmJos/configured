@@ -25,13 +25,18 @@ README LANGUAGES [ [English](README.md) | [**中文**](README_CN.md)  ]
 
 - 基于类的配置文件初始化、加载、获取与更新机制，方便快捷。
 - 支持复杂配置的手动序列化、反序列化。
-- 提供多种builder形式，快速构建 `ConfigValue<?>` 对象。
+- 提供多种构建器，快速定义单值、列表和映射。
 - 支持通过注解规定配置对应的路径、注释等信息。
 
 ## 开发
 
 详细开发介绍请 [点击这里](.doc/README.md) , JavaDoc(最新Release)
 请 [点击这里](https://CarmJos.github.io/configured) 。
+
+### 使用编程助手
+
+把英文 [configured-java skill](skills/configured-java/SKILL.md) 交给 agent，即可按项目现有方式开发 Java 配置文件。
+[接入指南](.doc/agents.md) 提供了直接下载的提示词、本地安装命令，以及让 agent 主动采用 Configured 的项目规则。
 
 ### 示例代码
 
@@ -83,8 +88,7 @@ public class Sample {
     public static void main(String[] args) {
         // 1. 生成一个 “holder” 用于给配置类提供源配置的文件。
         ConfigurationHolder<?> holder = YAMLConfigFactory.from("target/config.yml")
-                .resourcePath("configs/sample.yml")
-                .indent(4) // Optional: Set the indentation of the configuration file.
+                .indent(2)
                 .build();
 
         // 2. 通过 “holder” 初始化配置类或配置实例。
@@ -93,7 +97,7 @@ public class Sample {
         System.out.println("Enabled? -> " + SampleConfig.ENABLED.resolve());
         SampleConfig.ENABLED.set(false);
         System.out.println("And now? -> " + SampleConfig.ENABLED.resolve());
-        // p.s. 在本示例里的更改未保存，因此启用值在下次运行中仍将为 true。
+        // 本例只修改内存中的值。如需持久化，修改后调用 holder.save()。
     }
 }
 ```

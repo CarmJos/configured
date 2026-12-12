@@ -1,0 +1,4 @@
+interface:
+  display_name: "Configured for Java"
+  short_description: "Build and test Java configuration files with Configured"
+  default_prompt: "Use $configured-java to load, edit, and persist my Java application settings."
