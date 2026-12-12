@@ -67,7 +67,10 @@ public abstract class CollectionConfigValue<
 
     @Override
     public @NotNull C get() {
-        if (!cacheExpired()) return getCachedOrDefault(createCollection());
+        if (!cacheExpired()) {
+            C value = getCachedOrDefault();
+            return value != null ? value : createCollection();
+        }
         // Data that is outdated and needs to be parsed again.
         C set = createCollection();
         try {
@@ -103,7 +106,7 @@ public abstract class CollectionConfigValue<
         ValueSerializer<V> serializer = serializer();
         if (serializer == null) return;
 
-        List<Object> data = new ArrayList<>();
+        List<Object> data = new ArrayList<>(collection.size());
         for (V val : collection) {
             if (val == null) continue;
             try {

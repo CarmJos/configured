@@ -76,7 +76,9 @@ public abstract class ConfigValue<T, U> extends ValueManifest<T, U> {
      * @throws NullPointerException Thrown when the corresponding data is null
      */
     public @NotNull T resolve() {
-        return Objects.requireNonNull(getOrDefault(), "Value(" + type() + ") @[" + path() + "] is null.");
+        T value = getOrDefault();
+        if (value == null) throw new NullPointerException("Value(" + type() + ") @[" + path() + "] is null.");
+        return value;
     }
 
     /**
@@ -125,7 +127,7 @@ public abstract class ConfigValue<T, U> extends ValueManifest<T, U> {
      * @param override Whether to overwrite existing configured value
      */
     public void setDefault(boolean override) {
-        if (config().contains(path()) && !override) return; // Skip if the value is already set
+        if (!override && config().contains(path())) return; // Skip if the value is already set
         set(defaults()); // Set the default value
     }
 

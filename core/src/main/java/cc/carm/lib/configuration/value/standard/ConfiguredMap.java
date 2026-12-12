@@ -84,7 +84,10 @@ public class ConfiguredMap<K, V> extends CachedConfigValue<Map<K, V>, V> impleme
 
     @Override
     public @NotNull Map<K, V> get() {
-        if (!cacheExpired()) return getCachedOrDefault(createMap());
+        if (!cacheExpired()) {
+            Map<K, V> value = getCachedOrDefault();
+            return value != null ? value : createMap();
+        }
         // If the value is expired, we need to update it
         Map<K, V> map = createMap();
 
