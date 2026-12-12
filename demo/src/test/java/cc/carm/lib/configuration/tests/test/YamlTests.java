@@ -6,18 +6,23 @@ import cc.carm.lib.configuration.source.ConfigurationHolder;
 import cc.carm.lib.configuration.source.yaml.YAMLConfigFactory;
 import cc.carm.lib.configuration.source.yaml.YAMLSource;
 import cc.carm.lib.configuration.validators.Validators;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.util.List;
 import java.util.Map;
 
 public class YamlTests {
 
+    @Rule
+    public final TemporaryFolder directory = new TemporaryFolder();
+
     @Test
     public void test() throws Exception {
 
-        ConfigurationHolder<YAMLSource> holder = YAMLConfigFactory.from("target/tests.yml")
-            .resourcePath("configs/sample.yml").build();
+        ConfigurationHolder<YAMLSource> holder = YAMLConfigFactory.from(directory.getRoot(), "tests.yml").build();
+        holder.exceptionally((path, error) -> { throw new AssertionError(path, error); });
 
         Validators.activate(holder);
 
@@ -46,11 +51,11 @@ public class YamlTests {
 
     @Test
     public void testKotlin() {
-        ConfigurationHolder<YAMLSource> holder = YAMLConfigFactory.from("target/kotlin.yml").build();
+        ConfigurationHolder<YAMLSource> holder = YAMLConfigFactory.from(directory.getRoot(), "kotlin.yml").build();
+        holder.exceptionally((path, error) -> { throw new AssertionError(path, error); });
 
         ConfigurationTest.testKotlin(holder);
 
         ConfigurationTest.save(holder);
     }
 }
-

@@ -73,7 +73,7 @@ public class ConfigurationTest {
         System.out.println("> Test Inner value before:");
         System.out.println(TEST.INSTANCE.STATUS.resolve());
 
-        double after = Math.random() * 200D;
+        double after = 75.0D;
         System.out.println("> Test Inner value -> " + after);
         TEST.INSTANCE.STATUS.set(after);
 
