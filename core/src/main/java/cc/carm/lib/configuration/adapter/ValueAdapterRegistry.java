@@ -163,15 +163,16 @@ public class ValueAdapterRegistry {
             list = Collections.singletonList(source);
         }
 
-        int size = list.size();
-        if (size == 0) {
-            return type.cast(Array.newInstance(rawType.getComponentType(), 0));
-        }
-
         Class<?> componentType = rawType.getComponentType();
-        Object[] array = (Object[]) Array.newInstance(componentType, size);
-        for (int i = 0; i < size; i++) {
-            array[i] = deserialize(holder, componentType, list.get(i));
+        Object array = Array.newInstance(componentType, list.size());
+        int index = 0;
+        for (Object item : list) {
+            Object value = deserialize(holder, componentType, item);
+            if (array instanceof Object[]) {
+                ((Object[]) array)[index++] = value;
+            } else {
+                Array.set(array, index++, value);
+            }
         }
         return type.cast(array);
     }
@@ -202,20 +203,14 @@ public class ValueAdapterRegistry {
         ValueType<?> elementValueType = ValueType.of(elementType);
         List<?> sourceList = deserializeList(holder, elementValueType, source);
 
-        if (sourceList.isEmpty()) {
-            return collectionFactory.get();
-        }
-
         Collection<Object> result = collectionFactory.get();
         if (result instanceof ArrayList) {
             ((ArrayList<Object>) result).ensureCapacity(sourceList.size());
         }
 
+        // deserializeList already converted each element, including nested collections.
         for (Object item : sourceList) {
-            Object deserializedItem = deserialize(holder, elementValueType, item);
-            if (deserializedItem != null) {
-                result.add(deserializedItem);
-            }
+            if (item != null) result.add(item);
         }
         return result;
     }
@@ -256,11 +251,18 @@ public class ValueAdapterRegistry {
         ValueAdapter<T> adapter = adapterOf(type);
         if (adapter != null) return adapter.serialize(holder, type, value);
 
-        if (value.getClass().isArray()) {
+        if (value instanceof Object[]) {
             Object[] array = (Object[]) value;
             List<Object> serializedList = new ArrayList<>(array.length);
             for (Object item : array) {
                 serializedList.add(serialize(holder, item));
+            }
+            return serializedList;
+        } else if (value.getClass().isArray()) {
+            int length = Array.getLength(value);
+            List<Object> serializedList = new ArrayList<>(length);
+            for (int i = 0; i < length; i++) {
+                serializedList.add(serialize(holder, Array.get(value, i)));
             }
             return serializedList;
         } else if (value instanceof Collection<?>) {
