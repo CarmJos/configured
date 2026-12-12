@@ -138,6 +138,7 @@ public class ConfiguredValue<V> extends CachedConfigValue<V, V> {
         // Data that is outdated and needs to be parsed again.
 
         try {
+            Object revision = config().cacheRevision();
             Object data = getData();
             if (data == null) return defaults();
 
@@ -146,7 +147,7 @@ public class ConfiguredValue<V> extends CachedConfigValue<V, V> {
 
             // If there are no errors, update the cache and return.
             V parsed = parser.parse(holder(), type(), data);
-            return updateCache(withValidated(parsed));
+            return cacheParsed(revision, withValidated(parsed));
         } catch (Exception e) {
             // There was a validate or parsing error, prompted and returned the default value.
             throwing(e);
@@ -164,18 +165,17 @@ public class ConfiguredValue<V> extends CachedConfigValue<V, V> {
     @Override
     public void set(@Nullable V value) {
         if (value == null) {
-            setData(null);
-            updateCache(null);
+            storeAndCache(null, null);
             return;
         }
 
         try {
             ValueSerializer<V> serializer = serializer();
-            if (serializer != null) {
-                setData(serializer.serialize(holder(), type(), withValidated(value)));
+            if (serializer == null) {
+                cacheOnly(value);
+                return;
             }
-            // Leave the last accepted value intact if validation, serialization or storage failed.
-            updateCache(value);
+            storeAndCache(value, serializer.serialize(holder(), type(), withValidated(value)));
         } catch (Exception e) {
             throwing(e);
         }

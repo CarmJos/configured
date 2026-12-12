@@ -68,16 +68,18 @@ public abstract class CollectionConfigValue<
     @Override
     public @NotNull C get() {
         if (!cacheExpired()) {
-            return getCachedOrDefault(getCachedValue() == null ? createCollection() : null);
+            C cached = getCachedOrDefault(getCachedValue() == null ? createCollection() : null);
+            return cached != null ? cached : createCollection();
         }
         // Data that is outdated and needs to be parsed again.
         C set = createCollection();
+        Object revision = config().cacheRevision();
         try {
-            List<?> data = config().contains(path()) ? config().getList(path()) : null;
-            if (data == null) return getDefaultFirst(set);
+            List<?> data = config().getList(path());
+            if (data == null) return getDefaultFirst(revision, set);
 
             ValueParser<V> parser = parser();
-            if (parser == null) return getDefaultFirst(set);
+            if (parser == null) return getDefaultFirst(revision, set);
 
             int i = -1;
             for (Object dataVal : data) {
@@ -92,19 +94,21 @@ public abstract class CollectionConfigValue<
         } catch (Exception ex) {
             throwing(ex);
         }
-        return updateCache(set);
+        return cacheParsed(revision, set);
     }
 
     @Override
     public void set(@Nullable C collection) {
-        updateCache(collection);
         if (collection == null) {
-            setData(null);
+            storeAndCache(null, null);
             return;
         }
 
         ValueSerializer<V> serializer = serializer();
-        if (serializer == null) return;
+        if (serializer == null) {
+            cacheOnly(collection);
+            return;
+        }
 
         List<Object> data = new ArrayList<>(collection.size());
         for (V val : collection) {
@@ -115,7 +119,7 @@ public abstract class CollectionConfigValue<
                 throwing(ex);
             }
         }
-        setData(data);
+        storeAndCache(collection, data);
     }
 
     public @NotNull C copy() {

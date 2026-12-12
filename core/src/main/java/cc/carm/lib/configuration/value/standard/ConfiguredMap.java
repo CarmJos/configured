@@ -85,22 +85,24 @@ public class ConfiguredMap<K, V> extends CachedConfigValue<Map<K, V>, V> impleme
     @Override
     public @NotNull Map<K, V> get() {
         if (!cacheExpired()) {
-            return getCachedOrDefault(getCachedValue() == null ? createMap() : null);
+            Map<K, V> cached = getCachedOrDefault(getCachedValue() == null ? createMap() : null);
+            return cached != null ? cached : createMap();
         }
         // If the value is expired, we need to update it
         Map<K, V> map = createMap();
+        Object revision = config().cacheRevision();
 
         try {
             ConfigureSection section = config().getSection(path());
-            if (section == null) return getDefaultFirst(map);
+            if (section == null) return getDefaultFirst(revision, map);
 
             Set<String> keys = section.getKeys(false);
-            if (keys.isEmpty()) return getDefaultFirst(map);
+            if (keys.isEmpty()) return getDefaultFirst(revision, map);
 
             ValueParser<K> keyParser = parserFor(keyAdapter);
-            if (keyParser == null) return getDefaultFirst(map);
+            if (keyParser == null) return getDefaultFirst(revision, map);
             ValueParser<V> valueParser = parserFor(valueAdapter);
-            if (valueParser == null) return getDefaultFirst(map);
+            if (valueParser == null) return getDefaultFirst(revision, map);
 
             for (String dataKey : keys) {
                 Object dataVal = section.get(dataKey);
@@ -117,7 +119,7 @@ public class ConfiguredMap<K, V> extends CachedConfigValue<Map<K, V>, V> impleme
             throwing(ex);
         }
 
-        return updateCache(map);
+        return cacheParsed(revision, map);
     }
 
     @Override
@@ -131,17 +133,22 @@ public class ConfiguredMap<K, V> extends CachedConfigValue<Map<K, V>, V> impleme
 
     @Override
     public void set(@Nullable Map<K, V> value) {
-        updateCache(value);
         if (value == null) {
-            setData(null);
+            storeAndCache(null, null);
             return;
         }
 
         try {
             ValueSerializer<K> keySerializer = serializerFor(keyAdapter);
-            if (keySerializer == null) return;
+            if (keySerializer == null) {
+                cacheOnly(value);
+                return;
+            }
             ValueSerializer<V> valueSerializer = serializerFor(valueAdapter);
-            if (valueSerializer == null) return;
+            if (valueSerializer == null) {
+                cacheOnly(value);
+                return;
+            }
 
             Map<Object, Object> data = new LinkedHashMap<>();
 
@@ -155,7 +162,7 @@ public class ConfiguredMap<K, V> extends CachedConfigValue<Map<K, V>, V> impleme
                     throwing(path + "." + entry.getKey(), e);
                 }
             }
-            setData(data);
+            storeAndCache(value, data);
         } catch (Exception ex) {
             throwing(ex);
         }

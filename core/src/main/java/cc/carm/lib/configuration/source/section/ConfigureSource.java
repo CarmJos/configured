@@ -22,7 +22,8 @@ public abstract class ConfigureSource<
     implements ConfigureSection {
 
     protected final @NotNull ConfigurationHolder<? extends SELF> holder;
-    protected long lastUpdateMillis;
+    protected volatile long lastUpdateMillis;
+    private volatile Object cacheRevision = new Object();
 
     protected ConfigureSource(@NotNull ConfigurationHolder<? extends SELF> holder, long lastUpdateMillis) {
         this.holder = holder;
@@ -33,9 +34,20 @@ public abstract class ConfigureSource<
         return holder;
     }
 
-    public void reload() throws Exception {
-        onReload(); // 调用重写的Reload方法
+    /**
+     * Publish a new cache revision only after a successful reload. A timestamp alone
+     * cannot distinguish two loads in the same millisecond.
+     */
+    public synchronized void reload() throws Exception {
+        onReload();
         this.lastUpdateMillis = System.currentTimeMillis();
+        this.cacheRevision = new Object();
+    }
+
+    /** Identity token for cached values. It holds no references to the previous document. */
+    @ApiStatus.Internal
+    public final @NotNull Object cacheRevision() {
+        return cacheRevision;
     }
 
     @Contract(pure = true)
@@ -108,7 +120,7 @@ public abstract class ConfigureSource<
     }
 
     @Override
-    public boolean contains(@NotNull String path) {
+    public synchronized boolean contains(@NotNull String path) {
         return section().contains(path);
     }
 
@@ -123,17 +135,17 @@ public abstract class ConfigureSource<
     }
 
     @Override
-    public void set(@NotNull String path, @Nullable Object value) {
+    public synchronized void set(@NotNull String path, @Nullable Object value) {
         section().set(path, value);
     }
 
     @Override
-    public void remove(@NotNull String path) {
+    public synchronized void remove(@NotNull String path) {
         section().remove(path);
     }
 
     @Override
-    public @Nullable Object get(@NotNull String path) {
+    public synchronized @Nullable Object get(@NotNull String path) {
         return section().get(path);
     }
 

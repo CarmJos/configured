@@ -3,6 +3,7 @@ package cc.carm.lib.configuration.value.impl;
 import cc.carm.lib.configuration.adapter.ValueAdapter;
 import cc.carm.lib.configuration.adapter.ValueParser;
 import cc.carm.lib.configuration.adapter.ValueSerializer;
+import cc.carm.lib.configuration.source.section.ConfigureSource;
 import cc.carm.lib.configuration.value.ConfigValue;
 import cc.carm.lib.configuration.value.ValueManifest;
 import org.jetbrains.annotations.Contract;
@@ -11,17 +12,47 @@ import org.jetbrains.annotations.Nullable;
 
 public abstract class CachedConfigValue<T, U> extends ConfigValue<T, U> {
 
-    protected @Nullable T cachedValue;
-    protected long parsedTime = -1;
+    protected volatile @Nullable T cachedValue;
+    protected volatile long parsedTime = -1;
+    private volatile Object cachedRevision;
+    private volatile String cachedPath;
 
     protected CachedConfigValue(@NotNull ValueManifest<T, U> manifest) {
         super(manifest);
     }
 
     protected T updateCache(T value) {
-        this.parsedTime = System.currentTimeMillis();
         this.cachedValue = value;
+        this.cachedPath = path;
+        this.parsedTime = System.currentTimeMillis();
+        this.cachedRevision = config().cacheRevision();
         return getCachedValue();
+    }
+
+    // Run user parsers outside the source monitor. A late result must not replace a newer write or reload.
+    protected final T cacheParsed(Object revision, T value) {
+        ConfigureSource<?, ?, ?> source = config();
+        synchronized (source) {
+            if (revision != source.cacheRevision()) return value;
+            if (!cacheExpired()) {
+                T current = getCachedValue();
+                return current == null ? value : current;
+            }
+            return updateCache(value);
+        }
+    }
+
+    protected final void storeAndCache(T value, @Nullable Object data) {
+        synchronized (config()) {
+            setData(data);
+            updateCache(value);
+        }
+    }
+
+    protected final void cacheOnly(T value) {
+        synchronized (config()) {
+            updateCache(value);
+        }
     }
 
     public @Nullable T getCachedValue() {
@@ -29,11 +60,20 @@ public abstract class CachedConfigValue<T, U> extends ConfigValue<T, U> {
     }
 
     public boolean cacheExpired() {
-        return this.parsedTime <= 0 || config().isExpired(this.parsedTime);
+        long parsed = parsedTime;
+        if (parsed <= 0) return true;
+        ConfigureSource<?, ?, ?> source = config();
+        return cachedRevision != source.cacheRevision() || cachedPath != path || source.isExpired(parsed);
     }
 
     protected final T getDefaultFirst(@Nullable T value) {
-        return updateCache(this.defaults() == null ? value : this.defaults());
+        T fallback = defaults();
+        return updateCache(fallback == null ? value : fallback);
+    }
+
+    protected final T getDefaultFirst(Object revision, @Nullable T value) {
+        T fallback = defaults();
+        return cacheParsed(revision, fallback == null ? value : fallback);
     }
 
     /**
@@ -53,9 +93,10 @@ public abstract class CachedConfigValue<T, U> extends ConfigValue<T, U> {
      */
     @Contract("!null->!null")
     protected T getCachedOrDefault(@Nullable T emptyValue) {
-        if (getCachedValue() != null) return getCachedValue();
-        else if (defaults() != null) return defaults();
-        else return emptyValue;
+        T value = getCachedValue();
+        if (value != null) return value;
+        T fallback = defaults();
+        return fallback != null ? fallback : emptyValue;
     }
 
     /**
@@ -64,7 +105,8 @@ public abstract class CachedConfigValue<T, U> extends ConfigValue<T, U> {
      * @return Value's parser, parse base object to value.
      */
     protected <O> @Nullable ValueParser<O> parserFor(@NotNull ValueAdapter<O> adapter) {
-        if (adapter.parser() != null) return adapter.parser();
+        ValueParser<O> parser = adapter.parser();
+        if (parser != null) return parser;
         ValueAdapter<O> registered = holder().adapters().adapterOf(adapter.type());
         if (registered == null) return null;
         return registered.parser();
@@ -76,7 +118,8 @@ public abstract class CachedConfigValue<T, U> extends ConfigValue<T, U> {
      * @return Value's serializer, parse value to base object.
      */
     protected <O> @Nullable ValueSerializer<O> serializerFor(@NotNull ValueAdapter<O> adapter) {
-        if (adapter.serializer() != null) return adapter.serializer();
+        ValueSerializer<O> serializer = adapter.serializer();
+        if (serializer != null) return serializer;
         ValueAdapter<O> registered = holder().adapters().adapterOf(adapter.type());
         if (registered == null) return null;
         return registered.serializer();
