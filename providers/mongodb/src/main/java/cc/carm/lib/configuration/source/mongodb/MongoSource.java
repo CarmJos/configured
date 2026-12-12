@@ -16,7 +16,7 @@ public class MongoSource extends ConfigureSource<SourcedSection, Map<String, Obj
     protected final @NotNull MongoCollection<Document> collection;
     protected final @NotNull String namespace;
 
-    protected SourcedSection rootSection;
+    protected volatile SourcedSection rootSection;
 
     protected MongoSource(@NotNull ConfigurationHolder<? extends MongoSource> holder, long lastUpdateMillis,
                           @NotNull MongoCollection<Document> collection, @NotNull String namespace) {
@@ -55,7 +55,7 @@ public class MongoSource extends ConfigureSource<SourcedSection, Map<String, Obj
 
     @Override
     public void save() throws Exception {
-        Map<String, Object> data = this.rootSection.asMap();
+        Map<String, Object> data = asMap();
         if (data.isEmpty()) return; // Skip saving if empty
         if (data.containsKey("_id") && data.size() == 1) return; // Skip saving if only contains _id
 
@@ -69,7 +69,10 @@ public class MongoSource extends ConfigureSource<SourcedSection, Map<String, Obj
         Document storage = this.collection.find(new Document("_id", this.namespace)).first();
         if (storage == null) storage = new Document();
         else storage.remove("_id"); // Remove _id
-        this.rootSection = SourcedSection.root(this, storage);
+        SourcedSection loaded = SourcedSection.root(this, storage);
+        synchronized (this) {
+            this.rootSection = loaded;
+        }
     }
 
 

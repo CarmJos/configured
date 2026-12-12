@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -180,6 +181,27 @@ public class YAMLSourceTest {
     }
 
     @Test
+    public void renderingAnotherSourceNeverNestsTheTwoSourceMonitors() throws Exception {
+        File file = temp.newFile("foreign.yml");
+        YAMLSource writer = YAMLConfigFactory.from(temp.newFile()).build().config();
+        YAMLSource foreign = new YAMLSource(writer.holder(), file, null) {
+            @Override
+            public Map<String, Object> getValues(boolean deep) {
+                assertFalse(Thread.holdsLock(writer));
+                return super.getValues(deep);
+            }
+
+            @Override
+            public Map<String, Object> asMap() {
+                assertFalse(Thread.holdsLock(writer));
+                return super.asMap();
+            }
+        };
+        foreign.set("server.port", 8080);
+        assertEquals(8080, writer.loadFromString(writer.saveToString(foreign)).get("server.port"));
+    }
+
+    @Test
     public void savePropagatesWriteFailureWithoutRetrying() throws Exception {
         File configFile = temp.newFile("config.yml");
         YAMLSource source = YAMLConfigFactory.from(configFile).build().config();
@@ -193,6 +215,7 @@ public class YAMLSourceTest {
 
             @Override
             protected void fileWriter(DataConsumer<Writer> writer) throws IOException {
+                assertFalse(Thread.holdsLock(this));
                 attempts++;
                 throw failure;
             }

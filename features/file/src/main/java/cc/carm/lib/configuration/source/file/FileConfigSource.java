@@ -55,16 +55,15 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
 
     public void initializeFile() throws IOException {
         ensureParentDirectory();
-        FileTarget target = FileTarget.of(file);
-        synchronized (target) {
-            if (file.exists()) return;
-            if (resourcePath != null && copyDefaults()) {
-                try {
-                    saveResource(resourcePath, false);
-                } catch (IllegalArgumentException e) {
-                    e.printStackTrace();
-                }
+        if (file.exists()) return;
+        if (resourcePath != null && copyDefaults()) {
+            try {
+                saveResource(resourcePath, false);
+            } catch (IllegalArgumentException e) {
+                e.printStackTrace();
             }
+        }
+        synchronized (FileTarget.of(file)) {
             if (!file.exists() && !file.createNewFile() && !file.isFile()) {
                 throw new IOException("Failed to create file " + file.getAbsolutePath());
             }
@@ -130,18 +129,20 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
 
         ensureParentDirectory();
         FileTarget target = FileTarget.of(file);
-        synchronized (target) {
-            if (!replace && Files.exists(target.path)) return;
-            URLConnection connection = url.openConnection();
-            connection.setUseCaches(false);
-            try (AtomicFile staged = new AtomicFile(target.path)) {
-                staged.write(out -> {
-                    try (InputStream in = connection.getInputStream()) {
-                        byte[] buf = new byte[8192];
-                        int len;
-                        while ((len = in.read(buf)) != -1) out.write(buf, 0, len);
-                    }
-                });
+        if (!replace && Files.exists(target.path)) return;
+        URLConnection connection = url.openConnection();
+        connection.setUseCaches(false);
+        try (AtomicFile staged = new AtomicFile(target.path)) {
+            staged.write(out -> {
+                try (InputStream in = connection.getInputStream()) {
+                    byte[] buf = new byte[8192];
+                    int len;
+                    while ((len = in.read(buf)) != -1) out.write(buf, 0, len);
+                }
+            });
+            // A concurrent initializer or save may have published while the resource was read.
+            synchronized (target) {
+                if (!replace && Files.exists(target.path)) return;
                 staged.commit();
             }
         }

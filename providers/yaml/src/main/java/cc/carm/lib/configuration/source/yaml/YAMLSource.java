@@ -5,6 +5,7 @@ import cc.carm.lib.configuration.commentable.CommentableOptions;
 import cc.carm.lib.configuration.source.ConfigurationHolder;
 import cc.carm.lib.configuration.source.file.FileConfigSource;
 import cc.carm.lib.configuration.source.section.ConfigureSection;
+import cc.carm.lib.configuration.source.section.ConfigureSource;
 import cc.carm.lib.configuration.source.section.SourcedSection;
 import cc.carm.lib.yamlcommentupdater.CommentedSection;
 import cc.carm.lib.yamlcommentupdater.CommentedYAMLWriter;
@@ -47,7 +48,7 @@ public class YAMLSource
         initialize();
     }
 
-    public synchronized void initialize() {
+    public void initialize() {
         try {
             initializeFile();
             super.reload();
@@ -98,7 +99,15 @@ public class YAMLSource
 
 
     @NotNull
-    public synchronized String saveToString(ConfigureSection section) {
+    public String saveToString(ConfigureSection section) {
+        // Do not acquire a foreign source monitor while holding this source's YAML state.
+        if (section instanceof ConfigureSource && section != this) {
+            section = SourcedSection.root(this, section.asMap());
+        }
+        return render(section);
+    }
+
+    private synchronized String render(ConfigureSection section) {
         MappingNode mappingNode = this.toNodeTree(section);
         StringWriter writer = new StringWriter();
         if (mappingNode.getValue().isEmpty()) {
@@ -109,29 +118,34 @@ public class YAMLSource
     }
 
     @Override
-    public synchronized void save() throws Exception {
+    public void save() throws Exception {
+        String output = renderWithComments();
+        fileWriter(w -> w.write(output));
+    }
+
+    private synchronized String renderWithComments() {
         CommentedYAMLWriter writer = new CommentedYAMLWriter(
             String.valueOf(this.pathSeparator()),
             dumperOptions().getIndent(),
             holder.option(CommentableOptions.COMMENT_EMPTY_VALUE)
         );
-        String contents;
         try {
-            contents = writer.saveToString(this);
+            return writer.saveToString(this);
         } catch (Exception ex) {
-            contents = saveToString(section());
+            return saveToString(section());
         }
-        String output = contents;
-        fileWriter(w -> w.write(output));
     }
 
     @Override
     protected void onReload() throws Exception {
-        this.rootSection = fileReadString(this::loadFromString);
+        SourcedSection loaded = fileReadString(this::loadFromString);
+        synchronized (this) {
+            this.rootSection = loaded;
+        }
     }
 
     @Override
-    public synchronized String toString() {
+    public String toString() {
         return this.saveToString(section());
     }
 

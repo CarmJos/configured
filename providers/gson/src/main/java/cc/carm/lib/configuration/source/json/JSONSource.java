@@ -10,6 +10,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -38,7 +39,7 @@ public class JSONSource extends FileConfigSource<SourcedSection, Map<String, Obj
         initialize();
     }
 
-    public synchronized void initialize() {
+    public void initialize() {
         try {
             initializeFile();
             super.reload();
@@ -63,18 +64,42 @@ public class JSONSource extends FileConfigSource<SourcedSection, Map<String, Obj
     }
 
     @Override
-    public synchronized void save() throws Exception {
-        fileWriter(writer -> gson.toJson(original(), writer));
+    public void save() throws Exception {
+        Map<String, Object> snapshot = snapshot();
+        fileWriter(writer -> gson.toJson(snapshot, writer));
+    }
+
+    private synchronized Map<String, Object> snapshot() {
+        // Keep nested sections as SourcedSection for applications with custom Gson adapters.
+        SourcedSection copy = SourcedSection.root(this);
+        copySections(original(), copy);
+        return copy.data();
+    }
+
+    private static void copySections(Map<String, Object> values, SourcedSection copy) {
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            Object value = entry.getValue();
+            if (value instanceof SourcedSection) {
+                SourcedSection child = (SourcedSection) value;
+                SourcedSection nested = copy.createSection(child.path(), Collections.emptyMap());
+                copySections(child.data(), nested);
+                value = nested;
+            }
+            copy.data().put(entry.getKey(), value);
+        }
     }
 
     @Override
     protected void onReload() throws Exception {
         Map<?, ?> data = fileReader(reader -> gson.fromJson(reader, LinkedHashMap.class));
-        this.rootSection = SourcedSection.root(this, data);
+        SourcedSection loaded = SourcedSection.root(this, data);
+        synchronized (this) {
+            this.rootSection = loaded;
+        }
     }
 
     @Override
-    public synchronized String toString() {
-        return gson.toJson(original());
+    public String toString() {
+        return gson.toJson(snapshot());
     }
 }

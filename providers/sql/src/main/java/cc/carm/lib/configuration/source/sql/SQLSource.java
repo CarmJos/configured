@@ -25,7 +25,7 @@ public class SQLSource extends ConfigureSource<SourcedSection, Map<String, Objec
     protected final @NotNull SQLTable table;
 
     protected final @NotNull Map<Integer, SQLValueResolver<?>> resolvers;
-    protected SourcedSection rootSection;
+    protected volatile SourcedSection rootSection;
 
     public SQLSource(@NotNull ConfigurationHolder<? extends SQLSource> holder, long lastUpdateMillis,
                      @NotNull Gson gson, @NotNull SQLManager sqlManager,
@@ -143,7 +143,10 @@ public class SQLSource extends ConfigureSource<SourcedSection, Map<String, Objec
                 }
             }
         }
-        this.rootSection = SourcedSection.root(this, loaded);
+        SourcedSection section = SourcedSection.root(this, loaded);
+        synchronized (this) {
+            this.rootSection = section;
+        }
     }
 
 

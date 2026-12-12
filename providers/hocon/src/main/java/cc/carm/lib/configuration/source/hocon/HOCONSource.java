@@ -29,7 +29,7 @@ public class HOCONSource
         this.initialize();
     }
 
-    public synchronized void initialize() {
+    public void initialize() {
         try {
             this.initializeFile();
             super.reload();
@@ -126,14 +126,17 @@ public class HOCONSource
     }
 
     @Override
-    public synchronized void save() throws Exception {
+    public void save() throws Exception {
         String output = saveToString();
         this.fileWriter(w -> w.write(output));
     }
 
     @Override
     protected void onReload() throws Exception {
-        this.rootSection = this.fileReadString(this::loadFromString);
+        SourcedSection loaded = this.fileReadString(this::loadFromString);
+        synchronized (this) {
+            this.rootSection = loaded;
+        }
     }
 
     protected @NotNull SourcedSection loadFromString(@NotNull String data) {

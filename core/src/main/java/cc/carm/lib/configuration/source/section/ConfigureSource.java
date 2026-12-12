@@ -11,8 +11,8 @@ import java.util.Set;
  * ConfigureSource represents the source of configuration,
  * which can be a file, a database, or any other source.
  * <p>
- * The built-in file sources serialize reloads, saves and direct source mutations
- * on the source monitor. A cached read overlapping a reload may see the previous
+ * Reloads of one source run in sequence. File reads and parsing run outside
+ * the monitor used by ordinary accessors and cached values. A read overlapping a reload may see the previous
  * document. A successful reload invalidates its cached values before returning.
  * Bind values and configure options before sharing a holder. Operations on live
  * sections, collection views and the original document need caller coordination.
@@ -33,6 +33,7 @@ public abstract class ConfigureSource<
     protected final @NotNull ConfigurationHolder<? extends SELF> holder;
     protected volatile long lastUpdateMillis;
     private volatile Object cacheRevision = new Object();
+    private final Object reloadMonitor = new Object();
 
     protected ConfigureSource(@NotNull ConfigurationHolder<? extends SELF> holder, long lastUpdateMillis) {
         this.holder = holder;
@@ -47,10 +48,16 @@ public abstract class ConfigureSource<
      * Publish a new cache revision only after a successful reload. A timestamp alone
      * cannot distinguish two loads in the same millisecond.
      */
-    public synchronized void reload() throws Exception {
-        onReload();
-        this.lastUpdateMillis = System.currentTimeMillis();
-        this.cacheRevision = new Object();
+    public void reload() throws Exception {
+        // A resolver can wait for a worker that reads the current source. Only competing
+        // reloads need to wait for it. Publish cache invalidation with other cache writes.
+        synchronized (reloadMonitor) {
+            onReload();
+            synchronized (this) {
+                this.lastUpdateMillis = System.currentTimeMillis();
+                this.cacheRevision = new Object();
+            }
+        }
     }
 
     /** Identity token for cached values. It holds no references to the previous document. */
