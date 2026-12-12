@@ -3,11 +3,16 @@
   "extends": [
     "config:recommended"
   ],
-    "packageRules": [
+  "packageRules": [
     {
       "matchUpdateTypes": ["minor", "patch"],
       "matchCurrentVersion": "!/^0/",
       "automerge": true
+    },
+    {
+      "description": "Manage Java runtime and toolchain versions manually to preserve Java 8 support",
+      "matchDatasources": ["java-version"],
+      "enabled": false
     }
   ]
 }
