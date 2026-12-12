@@ -30,15 +30,18 @@ public abstract class CachedConfigValue<T, U> extends ConfigValue<T, U> {
     }
 
     // Run user parsers outside the source monitor. A late result must not replace a newer write or reload.
-    protected final T cacheParsed(Object revision, T value) {
+    protected final T cacheParsed(Object revision, String readPath, T value) {
         ConfigureSource<?, ?, ?> source = config();
         synchronized (source) {
-            if (revision != source.cacheRevision()) return value;
+            if (revision != source.cacheRevision() || readPath != path) return value;
             if (!cacheExpired()) {
                 T current = getCachedValue();
                 return current == null ? value : current;
             }
-            return updateCache(value);
+            T result = updateCache(value);
+            // A binding can change outside the source monitor, including inside an overridden hook.
+            if (cachedRevision != revision || cachedPath != readPath) cachedRevision = null;
+            return result;
         }
     }
 
@@ -71,9 +74,9 @@ public abstract class CachedConfigValue<T, U> extends ConfigValue<T, U> {
         return updateCache(fallback == null ? value : fallback);
     }
 
-    protected final T getDefaultFirst(Object revision, @Nullable T value) {
+    protected final T getDefaultFirst(Object revision, String readPath, @Nullable T value) {
         T fallback = defaults();
-        return cacheParsed(revision, fallback == null ? value : fallback);
+        return cacheParsed(revision, readPath, fallback == null ? value : fallback);
     }
 
     /**

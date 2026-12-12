@@ -67,6 +67,22 @@ public class ReloadCacheTest {
     }
 
     @Test
+    public void changingPathDuringValidationDoesNotPublishTheOldResultUnderTheNewKey() {
+        ConfiguredValue<String> value = ConfiguredValue.of(String.class);
+        value.initialize(holder, "a");
+        holder.config().set("a", "first");
+        holder.config().set("b", "second");
+        value.validator((provider, text) -> {
+            if ("first".equals(text)) value.path("b");
+        });
+
+        assertEquals("first", value.resolve());
+        assertTrue(value.cacheExpired());
+        assertEquals("second", value.resolve());
+        assertFalse(value.cacheExpired());
+    }
+
+    @Test
     public void slowParserCannotReplaceDataPublishedAfterReload() throws Exception {
         verifyConcurrentRead(true);
     }

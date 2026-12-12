@@ -139,6 +139,7 @@ public class ConfiguredValue<V> extends CachedConfigValue<V, V> {
 
         try {
             Object revision = config().cacheRevision();
+            String readPath = path;
             Object data = getData();
             if (data == null) return defaults();
 
@@ -147,7 +148,7 @@ public class ConfiguredValue<V> extends CachedConfigValue<V, V> {
 
             // If there are no errors, update the cache and return.
             V parsed = parser.parse(holder(), type(), data);
-            return cacheParsed(revision, withValidated(parsed));
+            return cacheParsed(revision, readPath, withValidated(parsed));
         } catch (Exception e) {
             // There was a validate or parsing error, prompted and returned the default value.
             throwing(e);

@@ -17,8 +17,8 @@ public class ValueManifest<TYPE, UNIT> {
     protected final @NotNull ValueType<TYPE> type;
     protected final @NotNull BiConsumer<@NotNull ConfigurationHolder<?>, @NotNull String> initializer;
 
-    protected @Nullable ConfigurationHolder<?> holder;
-    protected @Nullable String path; // Section path
+    protected volatile @Nullable ConfigurationHolder<?> holder;
+    protected volatile @Nullable String path; // Section path
 
     protected @NotNull ValueValidator<UNIT> validator;
     protected @NotNull Supplier<@Nullable TYPE> defaultSupplier;

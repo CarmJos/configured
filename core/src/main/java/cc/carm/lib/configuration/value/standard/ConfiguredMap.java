@@ -91,18 +91,19 @@ public class ConfiguredMap<K, V> extends CachedConfigValue<Map<K, V>, V> impleme
         // If the value is expired, we need to update it
         Map<K, V> map = createMap();
         Object revision = config().cacheRevision();
+        String readPath = path;
 
         try {
             ConfigureSection section = config().getSection(path());
-            if (section == null) return getDefaultFirst(revision, map);
+            if (section == null) return getDefaultFirst(revision, readPath, map);
 
             Set<String> keys = section.getKeys(false);
-            if (keys.isEmpty()) return getDefaultFirst(revision, map);
+            if (keys.isEmpty()) return getDefaultFirst(revision, readPath, map);
 
             ValueParser<K> keyParser = parserFor(keyAdapter);
-            if (keyParser == null) return getDefaultFirst(revision, map);
+            if (keyParser == null) return getDefaultFirst(revision, readPath, map);
             ValueParser<V> valueParser = parserFor(valueAdapter);
-            if (valueParser == null) return getDefaultFirst(revision, map);
+            if (valueParser == null) return getDefaultFirst(revision, readPath, map);
 
             for (String dataKey : keys) {
                 Object dataVal = section.get(dataKey);
@@ -119,7 +120,7 @@ public class ConfiguredMap<K, V> extends CachedConfigValue<Map<K, V>, V> impleme
             throwing(ex);
         }
 
-        return cacheParsed(revision, map);
+        return cacheParsed(revision, readPath, map);
     }
 
     @Override

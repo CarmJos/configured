@@ -74,12 +74,13 @@ public abstract class CollectionConfigValue<
         // Data that is outdated and needs to be parsed again.
         C set = createCollection();
         Object revision = config().cacheRevision();
+        String readPath = path;
         try {
             List<?> data = config().getList(path());
-            if (data == null) return getDefaultFirst(revision, set);
+            if (data == null) return getDefaultFirst(revision, readPath, set);
 
             ValueParser<V> parser = parser();
-            if (parser == null) return getDefaultFirst(revision, set);
+            if (parser == null) return getDefaultFirst(revision, readPath, set);
 
             int i = -1;
             for (Object dataVal : data) {
@@ -94,7 +95,7 @@ public abstract class CollectionConfigValue<
         } catch (Exception ex) {
             throwing(ex);
         }
-        return cacheParsed(revision, set);
+        return cacheParsed(revision, readPath, set);
     }
 
     @Override

@@ -10,6 +10,13 @@ import java.util.Set;
 /**
  * ConfigureSource represents the source of configuration,
  * which can be a file, a database, or any other source.
+ * <p>
+ * The built-in file sources serialize reloads, saves and direct source mutations
+ * on the source monitor. A cached read overlapping a reload may see the previous
+ * document. A successful reload invalidates its cached values before returning.
+ * Bind values and configure options before sharing a holder. Operations on live
+ * sections, collection views and the original document need caller coordination.
+ * Independent sources do not coordinate access to the same file.
  *
  * @param <SECTION>  The type of the root section.
  * @param <ORIGINAL> The original configuration object.
@@ -110,12 +117,12 @@ public abstract class ConfigureSource<
     }
 
     @Override
-    public @NotNull Map<String, Object> getValues(boolean deep) {
+    public synchronized @NotNull Map<String, Object> getValues(boolean deep) {
         return section().getValues(deep);
     }
 
     @Override
-    public @NotNull @UnmodifiableView Set<String> getKeys(boolean deep) {
+    public synchronized @NotNull @UnmodifiableView Set<String> getKeys(boolean deep) {
         return section().getKeys(deep);
     }
 
@@ -125,7 +132,7 @@ public abstract class ConfigureSource<
     }
 
     @Override
-    public @NotNull @UnmodifiableView Map<String, Object> asMap() {
+    public synchronized @NotNull @UnmodifiableView Map<String, Object> asMap() {
         return section().asMap();
     }
 
