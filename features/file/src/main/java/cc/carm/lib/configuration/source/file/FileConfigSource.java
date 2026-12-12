@@ -41,10 +41,7 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
     public void initializeFile() throws IOException {
         if (this.file.exists()) return;
 
-        File parent = this.file.getParentFile();
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            throw new IOException("Failed to create directory " + file.getParentFile().getAbsolutePath());
-        }
+        ensureParentDirectory();
 
         if (resourcePath != null && copyDefaults()) {
             try {
@@ -54,9 +51,14 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
             }
         }
 
-        if (!this.file.exists() && !this.file.createNewFile()) {
+        if (!file.exists() && !file.createNewFile() && !file.isFile()) {
             throw new IOException("Failed to create file " + file.getAbsolutePath());
         }
+    }
+
+    private void ensureParentDirectory() throws IOException {
+        File parent = file.getParentFile();
+        if (parent != null && !parent.isDirectory()) Files.createDirectories(parent.toPath());
     }
 
     protected <R> R fileInputStream(@NotNull DataFunction<InputStream, R> loader) throws Exception {
@@ -66,6 +68,10 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
     }
 
     protected <R> R fileReader(@NotNull DataFunction<Reader, R> loader) throws Exception {
+        return readFile(loader);
+    }
+
+    private <R> R readFile(DataFunction<Reader, R> loader) throws Exception {
         try (InputStream is = Files.newInputStream(file.toPath())) {
             try (Reader r = new InputStreamReader(is, charset())) {
                 return loader.handle(r);
@@ -74,31 +80,25 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
     }
 
     protected <R> R fileReadString(@NotNull DataFunction<String, R> loader) throws Exception {
-        try (InputStream is = Files.newInputStream(file.toPath())) {
-            try (Reader r = new InputStreamReader(is, charset())) {
-                StringBuilder sb = new StringBuilder();
-                char[] buf = new char[1024];
-                int len;
-                while ((len = r.read(buf)) > 0) {
-                    sb.append(buf, 0, len);
-                }
-                return loader.handle(sb.toString());
-            }
-        }
+        return loader.handle(readFile(FileConfigSource::readText));
     }
 
     protected void fileReadString(@NotNull DataConsumer<String> loader) throws Exception {
-        try (InputStream is = Files.newInputStream(file.toPath())) {
-            try (Reader r = new InputStreamReader(is, charset())) {
-                StringBuilder sb = new StringBuilder();
-                char[] buf = new char[1024];
-                int len;
-                while ((len = r.read(buf)) > 0) {
-                    sb.append(buf, 0, len);
-                }
-                loader.accept(sb.toString());
-            }
-        }
+        loader.accept(readFile(FileConfigSource::readText));
+    }
+
+    private static String readText(Reader reader) throws IOException {
+        char[] buffer = new char[1024];
+        int count = reader.read(buffer);
+        if (count < 0) return "";
+
+        // A short read does not necessarily mean EOF, particularly at a multibyte boundary.
+        int next = reader.read();
+        if (next < 0) return new String(buffer, 0, count);
+        StringBuilder text = new StringBuilder(buffer.length * 2);
+        text.append(buffer, 0, count).append((char) next);
+        while ((count = reader.read(buffer)) != -1) text.append(buffer, 0, count);
+        return text.toString();
     }
 
     protected void fileOutputStream(@NotNull DataConsumer<OutputStream> stream) throws Exception {
@@ -125,20 +125,15 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
         URL url = this.getClass().getClassLoader().getResource(resourcePath);
         if (url == null) throw new IllegalArgumentException("The resource '" + resourcePath + "' not exists");
 
-        File outDir = file.getParentFile();
-
-        if (!outDir.exists() && !outDir.mkdirs()) throw new IOException("Failed to create directory " + outDir);
+        ensureParentDirectory();
         if (!file.exists() || replace) {
-            try (OutputStream out = Files.newOutputStream(file.toPath())) {
-                URLConnection connection = url.openConnection();
-                connection.setUseCaches(false);
-                try (InputStream in = connection.getInputStream()) {
-                    byte[] buf = new byte[1024];
-                    int len;
-                    while ((len = in.read(buf)) > 0) {
-                        out.write(buf, 0, len);
-                    }
-                }
+            URLConnection connection = url.openConnection();
+            connection.setUseCaches(false);
+            try (InputStream in = connection.getInputStream();
+                 OutputStream out = Files.newOutputStream(file.toPath())) {
+                byte[] buf = new byte[8192];
+                int len;
+                while ((len = in.read(buf)) != -1) out.write(buf, 0, len);
             }
         }
     }
