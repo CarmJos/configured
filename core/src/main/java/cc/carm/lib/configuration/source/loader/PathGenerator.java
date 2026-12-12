@@ -82,7 +82,11 @@ public class PathGenerator {
     }
 
     public static boolean isBlank(String path) {
-        return path == null || path.replace(" ", "").isEmpty();
+        if (path == null) return true;
+        for (int i = 0; i < path.length(); i++) {
+            if (path.charAt(i) != ' ') return false;
+        }
+        return true;
     }
 
     public static char pathSeparator(ConfigurationHolder<?> holder) {
@@ -99,22 +103,17 @@ public class PathGenerator {
      * @return the final path
      */
     public static String covertPathName(String name) {
-        return name
-            // Replace all uppercase letters with dashes
-            .replaceAll("[A-Z]", "=$0")
-            // If the first letter is also capitalized,
-            // it will also be converted and the first dash will need to be removed
-            .replaceAll("^=(.*)$", "$1")
-            // Because the name may contain _, it needs to be treated a little differently
-            .replaceAll("_=([A-Z])", "_$1")
-            // The content that is not named in all caps is then converted
-            .replaceAll("([a-z])=([A-Z])", "$1_$2")
-            // Remove any extra horizontal lines
-            .replace("=", "")
-            // Replace the underscore with a dash
-            .replace("_", "-")
-            // Finally, convert it to all lowercase
-            .toLowerCase();
+        StringBuilder path = new StringBuilder(name.length());
+        boolean previousLowercase = false;
+        for (int i = 0; i < name.length(); i++) {
+            char current = name.charAt(i);
+            if (previousLowercase && current >= 'A' && current <= 'Z') path.append('-');
+            // Preserve the original converter's treatment of underscores and its '=' marker.
+            if (current != '=') path.append(current == '_' ? '-' : current);
+            previousLowercase = current >= 'a' && current <= 'z';
+        }
+        // Retain the existing locale-dependent case conversion for persisted keys.
+        return path.toString().toLowerCase();
     }
 
 
