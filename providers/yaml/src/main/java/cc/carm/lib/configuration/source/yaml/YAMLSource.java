@@ -149,15 +149,13 @@ public class YAMLSource
                 mappingNode = (MappingNode) this.yaml.compose(reader);
             }
         }
-        if (mappingNode == null) return SourcedSection.root(this);
-
-        Map<String, Object> map = new LinkedHashMap<>();
-        this.constructMap(this.yamlConstructor.forDocument(), mappingNode, map);
-        return SourcedSection.root(this, map);
+        SourcedSection root = SourcedSection.root(this);
+        if (mappingNode != null) constructMap(yamlConstructor.forDocument(), mappingNode, root);
+        return root;
     }
 
     private void constructMap(@NotNull YamlConstructor constructor, @NotNull MappingNode mappingNode,
-                              @NotNull Map<String, Object> section) {
+                              @NotNull SourcedSection section) {
         constructor.flattenMapping(mappingNode);
         for (final NodeTuple nodeTuple : mappingNode.getValue()) {
 
@@ -170,11 +168,11 @@ public class YAMLSource
             }
 
             if (valueNode instanceof MappingNode) {
-                Map<String, Object> child = new LinkedHashMap<>();
+                SourcedSection child = section.createSection(key, Collections.emptyMap());
                 this.constructMap(constructor, (MappingNode) valueNode, child);
-                section.put(key, child);
+                section.data().put(key, child);
             } else {
-                section.put(key, constructor.construct(valueNode));
+                section.migrateEntry(key, constructor.construct(valueNode));
             }
         }
     }

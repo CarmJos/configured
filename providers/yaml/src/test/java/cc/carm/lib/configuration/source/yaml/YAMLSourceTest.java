@@ -4,6 +4,7 @@ import cc.carm.lib.configuration.commentable.CommentableMeta;
 import cc.carm.lib.configuration.function.DataConsumer;
 import cc.carm.lib.configuration.source.option.FileConfigOptions;
 import cc.carm.lib.configuration.source.option.StandardOptions;
+import cc.carm.lib.configuration.source.section.SourcedSection;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -68,7 +69,7 @@ public class YAMLSourceTest {
         File file = temp.newFile("config.yml");
         String prefix = "message: \"";
         StringBuilder value = new StringBuilder();
-        while (prefix.length() + value.length() < 1022) {
+        while (prefix.length() + value.length() < 4094) {
             value.append('a');
         }
         value.append("\uD83C\uDF0F \u6D4B\u8BD5");
@@ -83,6 +84,25 @@ public class YAMLSourceTest {
         Files.write(file.toPath(), "message: \"\u00E9\"\n".getBytes(StandardCharsets.UTF_16LE));
         source.reload();
         assertEquals("\u00E9", source.get("message"));
+    }
+
+    @Test
+    public void directLoadingPreservesLiteralKeysAndSectionParents() throws Exception {
+        YAMLSource source = YAMLConfigFactory.from(temp.newFile()).build().config();
+        SourcedSection parsed = source.loadFromString("literal.key:\n"
+            + "  items: [first, {name: second}]\n"
+            + "  empty: {}\n"
+            + "  missing: null\n");
+        SourcedSection child = (SourcedSection) parsed.data().get("literal.key");
+        assertSame(parsed, child.parent());
+        assertEquals("literal.key", child.path());
+        assertTrue(child.getSection("empty").isEmpty());
+        assertTrue(child.contains("missing"));
+        SourcedSection item = (SourcedSection) child.getList("items").get(1);
+        assertSame(child, item.parent());
+        assertEquals("items[1]", item.path());
+        assertEquals("second", item.get("name"));
+        assertTrue(source.section().isEmpty());
     }
 
     @Test

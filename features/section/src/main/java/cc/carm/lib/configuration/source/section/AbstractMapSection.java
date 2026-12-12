@@ -1,5 +1,6 @@
 package cc.carm.lib.configuration.source.section;
 
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
@@ -21,24 +22,27 @@ public abstract class AbstractMapSection<R extends AbstractMapSection<R>> implem
     public void migrate(Map<?, ?> data) {
         for (Map.Entry<?, ?> entry : data.entrySet()) {
             String key = (entry.getKey() == null) ? "" : entry.getKey().toString();
-            if (entry.getValue() instanceof Map) {
-                this.data.put(key, createSection(key, (Map<?, ?>) entry.getValue()));
-            } else if (entry.getValue() instanceof List) {
-                List<Object> list = new ArrayList<>();
-                int index = 0;
-                for (Object obj : (List<?>) entry.getValue()) {
-                    if (obj instanceof Map) {
-                        list.add(createSection(key + "[" + index + "]", (Map<?, ?>) obj));
-                    } else {
-                        list.add(obj);
-                    }
-                    index++;
-                }
-                this.data.put(key, list);
-            } else {
-                this.data.put(key, entry.getValue());
-            }
+            migrateEntry(key, entry.getValue());
         }
+    }
+
+    /** Import one decoded entry, treating its key as a literal even if it contains a path separator. */
+    @ApiStatus.Internal
+    public final void migrateEntry(@NotNull String key, @Nullable Object value) {
+        if (value instanceof Map) {
+            value = createSection(key, (Map<?, ?>) value);
+        } else if (value instanceof List) {
+            List<?> input = (List<?>) value;
+            List<Object> list = new ArrayList<>(input.size());
+            for (Object item : input) {
+                if (item instanceof Map) {
+                    item = createSection(key + "[" + list.size() + "]", (Map<?, ?>) item);
+                }
+                list.add(item);
+            }
+            value = list;
+        }
+        this.data.put(key, value);
     }
 
     public abstract @NotNull R self();
@@ -90,8 +94,9 @@ public abstract class AbstractMapSection<R extends AbstractMapSection<R>> implem
             if (entry.getValue() instanceof AbstractMapSection<?>) {
                 output.put(entry.getKey(), ((AbstractMapSection<?>) entry.getValue()).asMap());
             } else if (entry.getValue() instanceof List<?>) {
-                List<Object> list = new ArrayList<>();
-                for (Object obj : (List<?>) entry.getValue()) {
+                List<?> input = (List<?>) entry.getValue();
+                List<Object> list = new ArrayList<>(input.size());
+                for (Object obj : input) {
                     if (obj instanceof AbstractMapSection<?>) {
                         list.add(((AbstractMapSection<?>) obj).asMap());
                     } else {

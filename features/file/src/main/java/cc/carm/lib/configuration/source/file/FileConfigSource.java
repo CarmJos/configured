@@ -80,25 +80,23 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
     }
 
     protected <R> R fileReadString(@NotNull DataFunction<String, R> loader) throws Exception {
-        return loader.handle(readFile(FileConfigSource::readText));
+        return loader.handle(readText());
     }
 
     protected void fileReadString(@NotNull DataConsumer<String> loader) throws Exception {
-        loader.accept(readFile(FileConfigSource::readText));
+        loader.accept(readText());
     }
 
-    private static String readText(Reader reader) throws IOException {
-        char[] buffer = new char[1024];
-        int count = reader.read(buffer);
-        if (count < 0) return "";
-
-        // A short read does not necessarily mean EOF, particularly at a multibyte boundary.
-        int next = reader.read();
-        if (next < 0) return new String(buffer, 0, count);
-        StringBuilder text = new StringBuilder(buffer.length * 2);
-        text.append(buffer, 0, count).append((char) next);
-        while ((count = reader.read(buffer)) != -1) text.append(buffer, 0, count);
-        return text.toString();
+    private String readText() throws Exception {
+        // For small files the decoder's own byte buffer can be larger than the entire document.
+        if (file.length() <= 8192) return new String(Files.readAllBytes(file.toPath()), charset());
+        return readFile(reader -> {
+            char[] buffer = new char[4096];
+            StringBuilder text = new StringBuilder(8192);
+            int count;
+            while ((count = reader.read(buffer)) != -1) text.append(buffer, 0, count);
+            return text.toString();
+        });
     }
 
     protected void fileOutputStream(@NotNull DataConsumer<OutputStream> stream) throws Exception {
