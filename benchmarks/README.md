@@ -1,0 +1,46 @@
+# Measuring configuration reloads and conversions
+
+Use `ReloadMeasurements.java` to compare two working trees on the same machine.
+It runs outside the Maven reactor and writes only temporary configuration files.
+It needs a JDK with the HotSpot thread allocation counters and Java source-file
+launch support. The commands below were tested with JDK 18 and Maven 3.9.
+
+## Run from the repository root
+
+This PowerShell example gets the classpath from the Maven test reports so it
+uses the same provider dependencies as the tests. Use a fresh build directory
+for each revision. If the older revision lacks this benchmark, point the final
+command at the same Java file in the newer checkout.
+
+```powershell
+mvn -pl providers/temp,providers/yaml,providers/hocon,providers/gson -am test
+$classPaths = foreach ($provider in 'temp', 'yaml', 'hocon', 'gson') {
+    $report = Get-ChildItem "providers/$provider/target/surefire-reports/TEST-*.xml" | Select-Object -First 1
+    $xml = [xml](Get-Content -LiteralPath $report.FullName -Raw)
+    $xml.testsuite.properties.property | Where-Object name -eq 'java.class.path' | ForEach-Object value
+}
+$cp = $classPaths -join [IO.Path]::PathSeparator
+java -Xms256m -Xmx384m -cp $cp benchmarks/ReloadMeasurements.java
+```
+
+When a provider has no tests in an older checkout, it produces no test report.
+Use the newer revision's classpath with the project `target/classes` directories
+replaced by their older counterparts and confirm both revisions use the same
+dependency versions. In an IDE, run the main class with the four providers
+and their dependencies on its classpath.
+
+## Read the results
+
+- Each operation warms up before measurement. Repeat in at least three fresh
+  JVMs per revision and compare medians. Keep the heap, JDK and data identical.
+- `bytes/op` counts allocations on the calling thread, including temporary
+  objects. `ns/op` is sensitive to compilation, filesystem caching and system load.
+  Use these numbers to investigate regressions. Avoid timing assertions in CI.
+- The adapter entry count should stabilize when looking up equivalent generic
+  types. The YAML node counts sample SnakeYAML's long-lived constructor at
+  initialization, after parsing strings and after reloading files. This check
+  reads a private field specific to the SnakeYAML version in the build. Recheck
+  the field when upgrading the dependency.
+- The JSON case includes file I/O. The HOCON case renders to a string.
+  Compare each row with the same row on the other revision. The configuration
+  value hit case measures a pre-populated cache and does not include parsing.
