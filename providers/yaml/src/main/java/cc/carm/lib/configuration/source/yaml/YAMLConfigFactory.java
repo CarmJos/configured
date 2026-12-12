@@ -8,9 +8,12 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Range;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.serializer.NumberAnchorGenerator;
 
 import java.io.File;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.TimeZone;
 import java.util.function.Consumer;
 
 public class YAMLConfigFactory extends FileConfigFactory<YAMLSource, ConfigurationHolder<YAMLSource>, YAMLConfigFactory> {
@@ -29,6 +32,55 @@ public class YAMLConfigFactory extends FileConfigFactory<YAMLSource, Configurati
 
     public YAMLConfigFactory(@NotNull File file) {
         super(file);
+        // Factory modifiers must not mutate the shared option defaults or another holder's parser.
+        options.set(YAMLOptions.LOADER, copyLoader(YAMLOptions.LOADER.defaults()));
+        options.set(YAMLOptions.DUMPER, copyDumper(YAMLOptions.DUMPER.defaults()));
+    }
+
+    private static LoaderOptions copyLoader(LoaderOptions defaults) {
+        LoaderOptions copy = new LoaderOptions();
+        copy.setAllowDuplicateKeys(defaults.isAllowDuplicateKeys());
+        copy.setWarnOnDuplicateKeys(defaults.isWarnOnDuplicateKeys());
+        copy.setWrappedToRootException(defaults.isWrappedToRootException());
+        copy.setMaxAliasesForCollections(defaults.getMaxAliasesForCollections());
+        copy.setAllowRecursiveKeys(defaults.getAllowRecursiveKeys());
+        copy.setProcessComments(defaults.isProcessComments());
+        copy.setEnumCaseSensitive(defaults.isEnumCaseSensitive());
+        copy.setNestingDepthLimit(defaults.getNestingDepthLimit());
+        copy.setCodePointLimit(defaults.getCodePointLimit());
+        copy.setMergeOnCompose(defaults.isMergeOnCompose());
+        copy.setTagInspector(defaults.getTagInspector());
+        return copy;
+    }
+
+    private static DumperOptions copyDumper(DumperOptions defaults) {
+        DumperOptions copy = new DumperOptions();
+        copy.setAllowUnicode(defaults.isAllowUnicode());
+        copy.setDefaultScalarStyle(defaults.getDefaultScalarStyle());
+        copy.setIndent(defaults.getIndent());
+        copy.setIndicatorIndent(defaults.getIndicatorIndent());
+        copy.setIndentWithIndicator(defaults.getIndentWithIndicator());
+        copy.setVersion(defaults.getVersion());
+        copy.setCanonical(defaults.isCanonical());
+        copy.setPrettyFlow(defaults.isPrettyFlow());
+        copy.setWidth(defaults.getWidth());
+        copy.setSplitLines(defaults.getSplitLines());
+        copy.setDefaultFlowStyle(defaults.getDefaultFlowStyle());
+        copy.setLineBreak(defaults.getLineBreak());
+        copy.setExplicitStart(defaults.isExplicitStart());
+        copy.setExplicitEnd(defaults.isExplicitEnd());
+        copy.setAllowReadOnlyProperties(defaults.isAllowReadOnlyProperties());
+        copy.setMaxSimpleKeyLength(defaults.getMaxSimpleKeyLength());
+        copy.setProcessComments(defaults.isProcessComments());
+        copy.setNonPrintableStyle(defaults.getNonPrintableStyle());
+        copy.setDereferenceAliases(defaults.isDereferenceAliases());
+        if (defaults.getTags() != null) copy.setTags(new LinkedHashMap<>(defaults.getTags()));
+        if (defaults.getTimeZone() != null) copy.setTimeZone((TimeZone) defaults.getTimeZone().clone());
+        // Keep SnakeYAML's new per-dumper counter unless the application supplied its own strategy.
+        if (defaults.getAnchorGenerator() == null || defaults.getAnchorGenerator().getClass() != NumberAnchorGenerator.class) {
+            copy.setAnchorGenerator(defaults.getAnchorGenerator());
+        }
+        return copy;
     }
 
     @Override

@@ -35,7 +35,7 @@ public class YAMLSource
     protected final @NotNull YamlRepresenter yamlRepresenter;
     protected final @NotNull Yaml yaml;
 
-    protected @Nullable SourcedSection rootSection;
+    protected volatile @Nullable SourcedSection rootSection;
 
     protected YAMLSource(@NotNull ConfigurationHolder<? extends YAMLSource> holder,
                          @NotNull File file, @Nullable String resourcePath) {
@@ -47,10 +47,10 @@ public class YAMLSource
         initialize();
     }
 
-    public void initialize() {
+    public synchronized void initialize() {
         try {
             initializeFile();
-            onReload();
+            super.reload();
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -98,7 +98,7 @@ public class YAMLSource
 
 
     @NotNull
-    public String saveToString(ConfigureSection section) {
+    public synchronized String saveToString(ConfigureSection section) {
         MappingNode mappingNode = this.toNodeTree(section);
         StringWriter writer = new StringWriter();
         if (mappingNode.getValue().isEmpty()) {
@@ -109,17 +109,20 @@ public class YAMLSource
     }
 
     @Override
-    public void save() throws Exception {
+    public synchronized void save() throws Exception {
         CommentedYAMLWriter writer = new CommentedYAMLWriter(
             String.valueOf(this.pathSeparator()),
             dumperOptions().getIndent(),
             holder.option(CommentableOptions.COMMENT_EMPTY_VALUE)
         );
+        String contents;
         try {
-            fileWriter(w -> w.write(writer.saveToString(this)));
+            contents = writer.saveToString(this);
         } catch (Exception ex) {
-            fileWriter(w -> w.write(saveToString(section())));
+            contents = saveToString(section());
         }
+        String output = contents;
+        fileWriter(w -> w.write(output));
     }
 
     @Override
@@ -128,7 +131,7 @@ public class YAMLSource
     }
 
     @Override
-    public String toString() {
+    public synchronized String toString() {
         return this.saveToString(section());
     }
 
@@ -149,16 +152,17 @@ public class YAMLSource
         if (mappingNode == null) return SourcedSection.root(this);
 
         Map<String, Object> map = new LinkedHashMap<>();
-        this.constructMap(mappingNode, map);
+        this.constructMap(this.yamlConstructor.forDocument(), mappingNode, map);
         return SourcedSection.root(this, map);
     }
 
-    private void constructMap(@NotNull MappingNode mappingNode, @NotNull Map<String, Object> section) {
-        this.yamlConstructor.flattenMapping(mappingNode);
+    private void constructMap(@NotNull YamlConstructor constructor, @NotNull MappingNode mappingNode,
+                              @NotNull Map<String, Object> section) {
+        constructor.flattenMapping(mappingNode);
         for (final NodeTuple nodeTuple : mappingNode.getValue()) {
 
             final Node keyNode = nodeTuple.getKeyNode();
-            final String key = String.valueOf(this.yamlConstructor.construct(keyNode));
+            final String key = String.valueOf(constructor.construct(keyNode));
             Node valueNode = nodeTuple.getValueNode();
 
             while (valueNode instanceof AnchorNode) {
@@ -167,10 +171,10 @@ public class YAMLSource
 
             if (valueNode instanceof MappingNode) {
                 Map<String, Object> child = new LinkedHashMap<>();
-                this.constructMap((MappingNode) valueNode, child);
+                this.constructMap(constructor, (MappingNode) valueNode, child);
                 section.put(key, child);
             } else {
-                section.put(key, this.yamlConstructor.construct(valueNode));
+                section.put(key, constructor.construct(valueNode));
             }
         }
     }
@@ -223,12 +227,36 @@ public class YAMLSource
             });
             this.multiRepresenters.remove(Enum.class);
         }
+
+        @Override
+        public Node represent(Object data) {
+            try {
+                return super.represent(data);
+            } catch (RuntimeException | Error ex) {
+                // SnakeYAML clears these references only after a successful representation.
+                this.representedObjects.clear();
+                this.objectToRepresent = null;
+                throw ex;
+            }
+        }
     }
 
     public static class YamlConstructor extends SafeConstructor {
 
         public YamlConstructor(@NotNull final LoaderOptions loaderOptions) {
             super(loaderOptions);
+        }
+
+        private YamlConstructor forDocument() {
+            // Our section walk uses constructObject directly, so SnakeYAML never clears its node cache.
+            YamlConstructor constructor = new YamlConstructor(getLoadingConfig());
+            constructor.setAllowDuplicateKeys(isAllowDuplicateKeys());
+            constructor.setWarnOnDuplicateKeys(isWarnOnDuplicateKeys());
+            constructor.setWrappedToRootException(isWrappedToRootException());
+            constructor.setEnumCaseSensitive(isEnumCaseSensitive());
+            constructor.typeDefinitions.putAll(this.typeDefinitions);
+            constructor.typeTags.putAll(this.typeTags);
+            return constructor;
         }
 
         @Nullable
