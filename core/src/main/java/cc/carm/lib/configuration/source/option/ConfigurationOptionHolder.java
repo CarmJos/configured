@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class ConfigurationOptionHolder {
@@ -36,7 +35,8 @@ public class ConfigurationOptionHolder {
      */
     @SuppressWarnings("unchecked")
     public <V> @NotNull V get(@NotNull ConfigurationOption<V> type) {
-        return Optional.ofNullable(values().get(type)).map(v -> (V) v).orElseGet(type::defaults);
+        Object value = values().get(type);
+        return value == null ? type.defaults() : (V) value;
     }
 
     /**

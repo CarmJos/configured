@@ -40,7 +40,9 @@ public class HOCONSourceTest {
         source.holder().metadata("setting_0")
             .set(CommentableMeta.HEADER, Collections.singletonList("Top-level value"));
 
+        int registered = source.holder().metadata().size();
         String rendered = source.saveToString();
+        assertEquals(registered, source.holder().metadata().size());
         Config output = ConfigFactory.parseString(rendered);
         for (int index = 0; index < 256; index++) {
             assertEquals(index, output.getInt("setting_" + index));

@@ -2,11 +2,12 @@ package cc.carm.lib.configuration.commentable;
 
 import cc.carm.lib.configuration.source.ConfigurationHolder;
 import cc.carm.lib.configuration.source.loader.ConfigurationInitializer;
+import cc.carm.lib.configuration.source.meta.ConfigurationMetaHolder;
+import cc.carm.lib.configuration.source.meta.ConfigurationMetadata;
 import cc.carm.lib.configuration.source.option.StandardOptions;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,24 +27,19 @@ public class Commentable {
         String comment = getInlineComment(holder, path, null);
         if (comment != null) return comment;
 
-        String sep = String.valueOf(holder.option(StandardOptions.PATH_SEPARATOR));
-
-        // If the comment is not found, try to get the comment from the parent section
-        String[] keys = path.split(Pattern.quote(sep));
-        if (keys.length == 1) return null;
-
-        // Try every possible parent key&child key combination
-        for (int i = 1; i < keys.length; i++) {
-            String parentKey = String.join(sep, Arrays.copyOfRange(keys, 0, i));
-            String childKey = String.join(sep, Arrays.copyOfRange(keys, i, keys.length));
-            comment = getInlineComment(holder, parentKey, childKey);
+        char separator = holder.option(StandardOptions.PATH_SEPARATOR);
+        // Match the original split order and ignore trailing empty components.
+        int end = path.length();
+        while (end > 0 && path.charAt(end - 1) == separator) end--;
+        for (int i = path.indexOf(separator); i >= 0 && i < end; i = path.indexOf(separator, i + 1)) {
+            comment = getInlineComment(holder, path.substring(0, i), path.substring(i + 1, end));
             if (comment != null) return comment;
         }
         return null;
     }
 
     public static @Nullable String getInlineComment(@NotNull ConfigurationHolder<?> holder, @NotNull String path, @Nullable String sectionKey) {
-        Map<String, String> pathComment = holder.metadata(path).get(CommentableMeta.INLINE);
+        Map<String, String> pathComment = lookup(holder, path, CommentableMeta.INLINE);
         if (pathComment == null || pathComment.isEmpty()) return null;
         if (sectionKey == null) return pathComment.get(null);
         for (Map.Entry<String/*regex*/, String/*content*/> entry : pathComment.entrySet()) {
@@ -56,11 +52,17 @@ public class Commentable {
     }
 
     public static @Nullable List<String> getHeaderComments(@NotNull ConfigurationHolder<?> holder, @Nullable String path) {
-        return holder.metadata(path).get(CommentableMeta.HEADER);
+        return lookup(holder, path, CommentableMeta.HEADER);
     }
 
     public static @Nullable List<String> getFooterComments(@NotNull ConfigurationHolder<?> holder, @Nullable String path) {
-        return holder.metadata(path).get(CommentableMeta.FOOTER);
+        return lookup(holder, path, CommentableMeta.FOOTER);
+    }
+
+    private static <T> @Nullable T lookup(ConfigurationHolder<?> holder, @Nullable String path, ConfigurationMetadata<T> type) {
+        // Reading a comment during save must not register every key of every reloaded document.
+        ConfigurationMetaHolder metadata = holder.metadata().get(path);
+        return metadata == null ? type.defaults() : metadata.get(type);
     }
 
 }

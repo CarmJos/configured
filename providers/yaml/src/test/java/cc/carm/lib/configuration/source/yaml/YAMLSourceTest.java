@@ -1,7 +1,9 @@
 package cc.carm.lib.configuration.source.yaml;
 
+import cc.carm.lib.configuration.commentable.CommentableMeta;
 import cc.carm.lib.configuration.function.DataConsumer;
 import cc.carm.lib.configuration.source.option.FileConfigOptions;
+import cc.carm.lib.configuration.source.option.StandardOptions;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -32,6 +34,34 @@ public class YAMLSourceTest {
 
     @Rule
     public final TemporaryFolder temp = new TemporaryFolder();
+
+    @Test
+    public void commentLookupsDoNotRetainTransientPathsAcrossSaves() throws Exception {
+        YAMLSource source = YAMLConfigFactory.from(temp.newFile())
+            .option(StandardOptions.PATH_SEPARATOR, '/')
+            .header("Header").footer("Footer").build().config();
+        source.holder().metadata("group").set(CommentableMeta.INLINE,
+            Collections.singletonMap("nested/*", "parent"));
+        source.holder().metadata("group/nested").set(CommentableMeta.INLINE,
+            Collections.singletonMap("key", "nearer parent"));
+        source.holder().metadata("group/nested/direct").set(CommentableMeta.INLINE,
+            Collections.singletonMap(null, "direct"));
+        int registered = source.holder().metadata().size();
+        assertEquals(Collections.singletonList("Header"), source.getHeaderComments(null));
+        assertEquals(Collections.singletonList("Footer"), source.getFooterComments(null));
+        assertEquals("direct", source.getInlineComment("group/nested/direct"));
+        assertEquals("parent", source.getInlineComment("group/nested/key"));
+
+        for (int i = 0; i < 3; i++) {
+            String key = "changing" + i;
+            source.set(key, i);
+            source.save();
+            source.reload();
+            assertEquals(i, source.get(key));
+            source.remove(key);
+        }
+        assertEquals(registered, source.holder().metadata().size());
+    }
 
     @Test
     public void reloadDecodesTheConfiguredCharsetAndPreservesUnicode() throws Exception {
