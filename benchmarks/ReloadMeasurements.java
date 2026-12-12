@@ -6,6 +6,7 @@ import cc.carm.lib.configuration.source.hocon.HOCONConfigFactory;
 import cc.carm.lib.configuration.source.hocon.HOCONSource;
 import cc.carm.lib.configuration.source.json.JSONConfigFactory;
 import cc.carm.lib.configuration.source.json.JSONSource;
+import cc.carm.lib.configuration.source.section.ConfigureSource;
 import cc.carm.lib.configuration.source.temp.TempConfigFactory;
 import cc.carm.lib.configuration.source.yaml.YAMLConfigFactory;
 import cc.carm.lib.configuration.source.yaml.YAMLSource;
@@ -17,6 +18,7 @@ import org.yaml.snakeyaml.constructor.BaseConstructor;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -29,7 +31,7 @@ import java.util.Map;
 /** Run with the same JDK, JVM options and dependencies against each version. */
 public final class ReloadMeasurements {
     private static final int HOCON_KEYS = 300;
-    private static final int YAML_KEYS = 40;
+    private static final int SEQUENCE_KEYS = 40;
 
     private static volatile Object sink;
 
@@ -51,16 +53,27 @@ public final class ReloadMeasurements {
     }
 
     public static void main(String[] args) throws Exception {
+        boolean saveOnly = args.length == 1 && "save".equals(args[0]);
         ReloadMeasurements benchmark = new ReloadMeasurements();
         System.out.println("JDK " + System.getProperty("java.version"));
         System.out.printf("%-43s %12s %14s %14s%n", "operation", "iterations", "bytes/op", "ns/op");
         benchmark.configuredValue();
-        benchmark.adapterCache();
-        benchmark.conversions();
-        benchmark.hocon(false);
-        benchmark.hocon(true);
-        benchmark.yaml();
-        benchmark.json();
+        Path directory = Files.createTempDirectory("configured-measure-");
+        try {
+            if (!saveOnly) {
+                benchmark.adapterCache();
+                benchmark.conversions();
+                benchmark.hocon(Files.createFile(directory.resolve("flat.conf")), false);
+                benchmark.hocon(Files.createFile(directory.resolve("nested.conf")), true);
+                benchmark.yaml(Files.createFile(directory.resolve("reload.yaml")));
+            }
+            benchmark.fileSaves(directory, saveOnly);
+        } finally {
+            try (DirectoryStream<Path> files = Files.newDirectoryStream(directory)) {
+                for (Path file : files) Files.deleteIfExists(file);
+            }
+            Files.deleteIfExists(directory);
+        }
     }
 
     private void configuredValue() throws Exception {
@@ -111,71 +124,82 @@ public final class ReloadMeasurements {
             () -> holder.deserialize(Boolean.class, " EnAbLeD "));
     }
 
-    private void hocon(boolean nested) throws Exception {
-        Path file = Files.createTempFile("configured-measure-", ".conf");
-        try {
-            HOCONSource source = HOCONConfigFactory.from(file.toFile()).build().config();
-            String prefix = nested ? "group.setting_" : "setting_";
-            for (int i = 0; i < HOCON_KEYS; i++) {
-                source.set(prefix + i, i);
-            }
-            String last = prefix + (HOCON_KEYS - 1);
-            require(ConfigFactory.parseString(source.saveToString()).getInt(last) == HOCON_KEYS - 1, last);
-            measure(nested ? "HOCON saveToString (300 nested siblings)" : "HOCON saveToString (300 top-level keys)",
-                10, 25, source::saveToString);
-        } finally {
-            Files.deleteIfExists(file);
+    private void hocon(Path file, boolean nested) throws Exception {
+        HOCONSource source = HOCONConfigFactory.from(file.toFile()).build().config();
+        String prefix = nested ? "group.setting_" : "setting_";
+        for (int i = 0; i < HOCON_KEYS; i++) {
+            source.set(prefix + i, i);
         }
+        String last = prefix + (HOCON_KEYS - 1);
+        require(ConfigFactory.parseString(source.saveToString()).getInt(last) == HOCON_KEYS - 1, last);
+        measure(nested ? "HOCON saveToString (300 nested siblings)" : "HOCON saveToString (300 top-level keys)",
+            10, 25, source::saveToString);
     }
 
-    private void yaml() throws Exception {
-        Path file = Files.createTempFile("configured-measure-", ".yaml");
-        try {
-            StringBuilder document = new StringBuilder("group:\n");
-            for (int i = 0; i < YAML_KEYS; i++) {
-                document.append("  setting_").append(i).append(": [one, two, three]\n");
-            }
-            String yaml = document.toString();
-            Files.write(file, yaml.getBytes(StandardCharsets.UTF_8));
-            YAMLSource source = YAMLConfigFactory.from(file.toFile()).build().config();
-            String last = "group.setting_" + (YAML_KEYS - 1);
-            require(Arrays.asList("one", "two", "three").equals(source.get(last)), last);
-            Map<?, ?> nodes = retainedNodes(source);
-            int initialNodes = nodes.size();
-            measure("YAML loadFromString (40 sequences)", 30, 80, () -> source.loadFromString(yaml));
-            int afterLoad = nodes.size();
-
-            measure("YAML reload from file (40 sequences)", 30, 80, () -> {
-                source.reload();
-                return source.section();
-            });
-            require(Arrays.asList("one", "two", "three").equals(source.get(last)), last);
-            System.out.printf("YAML constructor node entries (initial / after load / after reload) = %d / %d / %d%n",
-                initialNodes, afterLoad, nodes.size());
-        } finally {
-            Files.deleteIfExists(file);
+    private void yaml(Path file) throws Exception {
+        StringBuilder document = new StringBuilder("group:\n");
+        for (int i = 0; i < SEQUENCE_KEYS; i++) {
+            document.append("  setting_").append(i).append(": [one, two, three]\n");
         }
+        String yaml = document.toString();
+        Files.write(file, yaml.getBytes(StandardCharsets.UTF_8));
+        YAMLSource source = YAMLConfigFactory.from(file.toFile()).build().config();
+        String last = "group.setting_" + (SEQUENCE_KEYS - 1);
+        require(Arrays.asList("one", "two", "three").equals(source.get(last)), last);
+        Map<?, ?> nodes = retainedNodes(source);
+        int initialNodes = nodes.size();
+        measure("YAML loadFromString (40 sequences)", 30, 80, () -> source.loadFromString(yaml));
+        int afterLoad = nodes.size();
+
+        measure("YAML reload from file (40 sequences)", 30, 80, () -> {
+            source.reload();
+            return source.section();
+        });
+        require(Arrays.asList("one", "two", "three").equals(source.get(last)), last);
+        System.out.printf("YAML constructor node entries (initial / after load / after reload) = %d / %d / %d%n",
+            initialNodes, afterLoad, nodes.size());
     }
 
-    private void json() throws Exception {
-        Path file = Files.createTempFile("configured-measure-", ".json");
-        try {
-            JSONSource source = JSONConfigFactory.from(file.toFile()).build().config();
-            for (int i = 0; i < 40; i++) {
-                source.set("group.setting_" + i, Arrays.asList("one", "two", "three"));
-            }
-            measure("JSON save to file (40 sequences)", 30, 80, () -> {
-                source.save();
-                return source.section();
-            });
+    private void fileSaves(Path directory, boolean saveOnly) throws Exception {
+        Path json = Files.createFile(directory.resolve("save.json"));
+        Path yaml = Files.createFile(directory.resolve("save.yaml"));
+        Path hocon = Files.createFile(directory.resolve("save.conf"));
+        JSONSource source = JSONConfigFactory.from(json.toFile()).build().config();
+        measureSaves("JSON", source);
+        measureSaves("YAML", YAMLConfigFactory.from(yaml.toFile()).build().config());
+        measureSaves("HOCON", HOCONConfigFactory.from(hocon.toFile()).build().config());
+        if (!saveOnly) {
             measure("JSON reload from file (40 sequences)", 30, 80, () -> {
                 source.reload();
                 return source.section();
             });
-            require(Arrays.asList("one", "two", "three").equals(source.get("group.setting_39")), "JSON round trip");
-        } finally {
-            Files.deleteIfExists(file);
         }
+    }
+
+    private void measureSaves(String provider, ConfigureSource<?, ?, ?> source) throws Exception {
+        for (int i = 0; i < SEQUENCE_KEYS; i++) {
+            source.set("group.setting_" + i, Arrays.asList("one", "two", "three"));
+        }
+        String path = "group.marker";
+        String[] marker = {"start"};
+        source.set(path, marker[0]);
+        source.save();
+
+        measure(provider + " save unchanged (40 sequences)", 30, 80, () -> {
+            source.save();
+            return source.section();
+        });
+        measure(provider + " set + save changed (40 sequences)", 30, 80, () -> {
+            marker[0] = "first".equals(marker[0]) ? "other" : "first";
+            source.set(path, marker[0]);
+            source.save();
+            return source.section();
+        });
+
+        source.reload();
+        require(marker[0].equals(source.get(path)), provider + " saved marker");
+        require(Arrays.asList("one", "two", "three").equals(source.get("group.setting_" + (SEQUENCE_KEYS - 1))),
+            provider + " saved sequence");
     }
 
     private static Map<?, ?> retainedNodes(YAMLSource source) throws Exception {

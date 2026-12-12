@@ -1,4 +1,4 @@
-# Measuring configuration reloads and conversions
+# Measuring configuration saves, reloads and conversions
 
 Use `ReloadMeasurements.java` to compare two working trees on the same machine.
 It runs outside the Maven reactor and writes only temporary configuration files.
@@ -23,6 +23,13 @@ $cp = $classPaths -join [IO.Path]::PathSeparator
 java -Xms256m -Xmx384m -cp $cp benchmarks/ReloadMeasurements.java
 ```
 
+Pass `save` to run only the configured-value cache hit and the JSON, YAML and
+HOCON file saves.
+
+```powershell
+java -Xms256m -Xmx384m -cp $cp benchmarks/ReloadMeasurements.java save
+```
+
 When a provider has no tests in an older checkout, it produces no test report.
 Use the newer revision's classpath with the project `target/classes` directories
 replaced by their older counterparts and confirm both revisions use the same
@@ -41,6 +48,10 @@ and their dependencies on its classpath.
   initialization, after parsing strings and after reloading files. This check
   reads a private field specific to the SnakeYAML version in the build. Recheck
   the field when upgrading the dependency.
-- The JSON case includes file I/O. The HOCON case renders to a string.
-  Compare each row with the same row on the other revision. The configuration
-  value hit case measures a pre-populated cache and does not include parsing.
+- Each file save starts from a document with 40 sequences and a marker. The
+  unchanged case repeatedly saves the same content. The changed case includes
+  setting the marker to one of two alternating, equal-length strings before
+  each save. Each provider reloads the file afterward to verify the last write.
+- Compare each row with the same row on the other revision. The HOCON
+  `saveToString` rows only render to strings. The configured-value hit case uses
+  a pre-populated cache and excludes parsing.
