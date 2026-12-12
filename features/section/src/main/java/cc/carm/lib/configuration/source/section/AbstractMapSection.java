@@ -143,7 +143,7 @@ public abstract class AbstractMapSection<R extends AbstractMapSection<R>> implem
             return;
         }
         ConfigureSection child = getSection(path.substring(0, index));
-        if (child != null) child.remove(path.substring(index + 1));
+        if (child != null) child.remove(childPath(path));
     }
 
     @Override
@@ -151,7 +151,7 @@ public abstract class AbstractMapSection<R extends AbstractMapSection<R>> implem
         int index = path.indexOf(pathSeparator());
         if (index < 0) return data.get(path);
         ConfigureSection child = getSection(path.substring(0, index));
-        return child == null ? null : child.get(path.substring(index + 1));
+        return child == null ? null : child.get(childPath(path));
     }
 
     @SuppressWarnings("unchecked")

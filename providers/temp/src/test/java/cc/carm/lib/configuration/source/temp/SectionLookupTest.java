@@ -62,6 +62,22 @@ public class SectionLookupTest {
     }
 
     @Test
+    public void readAndRemovalUseTheSameChildPathAsWrites() {
+        TempSource source = TempConfigFactory.create().build().config();
+        source.rootSection = new SourcedSection(source, Collections.emptyMap(), null, "") {
+            @Override
+            public String childPath(String path) {
+                return "server.old".equals(path) ? "new" : super.childPath(path);
+            }
+        };
+        source.set("server.old", 42);
+        assertEquals(42, source.get("server.new"));
+        assertEquals(42, source.get("server.old"));
+        source.remove("server.old");
+        assertFalse(source.contains("server.new"));
+    }
+
+    @Test
     public void presenceChecksDoNotEnumerateTheTree() {
         TempSource source = TempConfigFactory.create().build().config();
         source.rootSection = new SourcedSection(source, Collections.emptyMap(), null, "") {
