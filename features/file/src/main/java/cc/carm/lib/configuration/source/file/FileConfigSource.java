@@ -16,6 +16,21 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.util.Objects;
 
+/**
+ * File providers publish a complete document using a temporary file in the target directory.
+ * On filesystems without atomic replacement, a backup protects the previous document during
+ * the move. If rollback fails, the original exception includes the recovery path as a
+ * suppressed exception.
+ * <p>
+ * Holders using the same real path and class loader coordinate file access. A save replaces
+ * the entire document, without merging changes or refreshing other holders. Call
+ * {@link #reload()} on a holder to read a newer document. Unchanged encoded text leaves the
+ * file's modification time intact. Parsing and formatting happen outside the shared file lock.
+ * <p>
+ * Replacement requires write access to the parent directory. It follows existing symbolic
+ * links and replaces the target directory entry, so other hard links keep the old contents.
+ * This protocol does not lock out other processes or guarantee recovery after power loss.
+ */
 public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINAL, SELF extends FileConfigSource<SECTION, ORIGINAL, SELF>>
     extends ConfigureSource<SECTION, ORIGINAL, SELF> {
 
@@ -39,20 +54,20 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
     }
 
     public void initializeFile() throws IOException {
-        if (this.file.exists()) return;
-
         ensureParentDirectory();
-
-        if (resourcePath != null && copyDefaults()) {
-            try {
-                saveResource(resourcePath, false);
-            } catch (IllegalArgumentException e) {
-                e.printStackTrace();
+        FileTarget target = FileTarget.of(file);
+        synchronized (target) {
+            if (file.exists()) return;
+            if (resourcePath != null && copyDefaults()) {
+                try {
+                    saveResource(resourcePath, false);
+                } catch (IllegalArgumentException e) {
+                    e.printStackTrace();
+                }
             }
-        }
-
-        if (!file.exists() && !file.createNewFile() && !file.isFile()) {
-            throw new IOException("Failed to create file " + file.getAbsolutePath());
+            if (!file.exists() && !file.createNewFile() && !file.isFile()) {
+                throw new IOException("Failed to create file " + file.getAbsolutePath());
+            }
         }
     }
 
@@ -62,20 +77,15 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
     }
 
     protected <R> R fileInputStream(@NotNull DataFunction<InputStream, R> loader) throws Exception {
-        try (InputStream is = Files.newInputStream(file.toPath())) {
+        try (InputStream is = new ByteArrayInputStream(FileTarget.of(file).snapshot())) {
             return loader.handle(is);
         }
     }
 
     protected <R> R fileReader(@NotNull DataFunction<Reader, R> loader) throws Exception {
-        return readFile(loader);
-    }
-
-    private <R> R readFile(DataFunction<Reader, R> loader) throws Exception {
-        try (InputStream is = Files.newInputStream(file.toPath())) {
-            try (Reader r = new InputStreamReader(is, charset())) {
-                return loader.handle(r);
-            }
+        byte[] snapshot = FileTarget.of(file).snapshot();
+        try (Reader reader = new InputStreamReader(new ByteArrayInputStream(snapshot), charset())) {
+            return loader.handle(reader);
         }
     }
 
@@ -87,30 +97,25 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
         loader.accept(readText());
     }
 
-    private String readText() throws Exception {
-        // For small files the decoder's own byte buffer can be larger than the entire document.
-        if (file.length() <= 8192) return new String(Files.readAllBytes(file.toPath()), charset());
-        return readFile(reader -> {
-            char[] buffer = new char[4096];
-            StringBuilder text = new StringBuilder(8192);
-            int count;
-            while ((count = reader.read(buffer)) != -1) text.append(buffer, 0, count);
-            return text.toString();
-        });
+    private String readText() throws IOException {
+        return new String(FileTarget.of(file).snapshot(), charset());
     }
 
     protected void fileOutputStream(@NotNull DataConsumer<OutputStream> stream) throws Exception {
-        try (OutputStream os = Files.newOutputStream(file.toPath())) {
-            stream.accept(os);
+        FileTarget target = FileTarget.of(file);
+        try (AtomicFile staged = new AtomicFile(target.path)) {
+            staged.write(stream::accept);
+            synchronized (target) {
+                staged.commit();
+            }
         }
     }
 
     protected void fileWriter(@NotNull DataConsumer<Writer> writer) throws Exception {
-        try (OutputStream os = Files.newOutputStream(file.toPath())) {
-            try (Writer w = new OutputStreamWriter(os, charset())) {
-                writer.accept(w);
-            }
-        }
+        StringWriter buffer = new StringWriter(1024);
+        writer.accept(buffer);
+        byte[] bytes = buffer.toString().getBytes(charset());
+        FileTarget.of(file).save(bytes);
     }
 
     protected void saveResource(@NotNull String resourcePath, boolean replace)
@@ -124,14 +129,20 @@ public abstract class FileConfigSource<SECTION extends ConfigureSection, ORIGINA
         if (url == null) throw new IllegalArgumentException("The resource '" + resourcePath + "' not exists");
 
         ensureParentDirectory();
-        if (!file.exists() || replace) {
+        FileTarget target = FileTarget.of(file);
+        synchronized (target) {
+            if (!replace && Files.exists(target.path)) return;
             URLConnection connection = url.openConnection();
             connection.setUseCaches(false);
-            try (InputStream in = connection.getInputStream();
-                 OutputStream out = Files.newOutputStream(file.toPath())) {
-                byte[] buf = new byte[8192];
-                int len;
-                while ((len = in.read(buf)) != -1) out.write(buf, 0, len);
+            try (AtomicFile staged = new AtomicFile(target.path)) {
+                staged.write(out -> {
+                    try (InputStream in = connection.getInputStream()) {
+                        byte[] buf = new byte[8192];
+                        int len;
+                        while ((len = in.read(buf)) != -1) out.write(buf, 0, len);
+                    }
+                });
+                staged.commit();
             }
         }
     }

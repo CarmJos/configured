@@ -9,7 +9,6 @@ import com.google.gson.JsonSerializer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.CharArrayWriter;
 import java.io.File;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -65,10 +64,7 @@ public class JSONSource extends FileConfigSource<SourcedSection, Map<String, Obj
 
     @Override
     public synchronized void save() throws Exception {
-        // A failing custom adapter must not truncate the last successfully saved file.
-        CharArrayWriter output = new CharArrayWriter(1024);
-        gson.toJson(original(), output);
-        fileWriter(output::writeTo);
+        fileWriter(writer -> gson.toJson(original(), writer));
     }
 
     @Override

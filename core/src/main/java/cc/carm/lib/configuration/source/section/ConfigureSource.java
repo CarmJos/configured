@@ -16,7 +16,9 @@ import java.util.Set;
  * document. A successful reload invalidates its cached values before returning.
  * Bind values and configure options before sharing a holder. Operations on live
  * sections, collection views and the original document need caller coordination.
- * Independent sources do not coordinate access to the same file.
+ * The built-in file providers coordinate publication by real path within a
+ * class loader. Each save publishes a full document. Other holders retain
+ * their in-memory values until explicitly reloaded.
  *
  * @param <SECTION>  The type of the root section.
  * @param <ORIGINAL> The original configuration object.
