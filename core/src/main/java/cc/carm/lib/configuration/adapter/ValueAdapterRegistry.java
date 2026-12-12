@@ -37,8 +37,7 @@ public class ValueAdapterRegistry {
     }
 
     public synchronized void register(@NotNull ValueAdapter<?>... adapter) {
-        adapters.addAll(Arrays.asList(adapter));
-        adapterCache.clear();
+        if (Collections.addAll(adapters, adapter)) adapterCache.clear();
     }
 
     public <T> void register(@NotNull Class<T> type, @NotNull ValueSerializer<T> serializer) {
@@ -85,8 +84,7 @@ public class ValueAdapterRegistry {
     }
 
     public synchronized void unregister(@NotNull ValueType<?> type) {
-        adapters.removeIf(adapter -> adapter.type().equals(type));
-        adapterCache.clear();
+        if (adapters.removeIf(adapter -> adapter.type().equals(type))) adapterCache.clear();
     }
 
     @SuppressWarnings("unchecked")

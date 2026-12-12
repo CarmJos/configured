@@ -77,12 +77,21 @@ public abstract class ValueType<T> {
         return of((Type) clazz);
     }
 
+    private static final ClassValue<ValueType<?>> LIST_TYPES = new ClassValue<ValueType<?>>() {
+        @Override
+        protected ValueType<?> computeValue(Class<?> type) {
+            return of(List.class, type);
+        }
+    };
+
+    @SuppressWarnings("unchecked")
     public static <T> ValueType<List<T>> ofList(final @NotNull Class<T> paramType) {
-        return of(List.class, paramType);
+        return (ValueType<List<T>>) LIST_TYPES.get(paramType);
     }
 
     public static <T> ValueType<List<T>> ofList(final @NotNull ValueType<T> paramType) {
-        return of(List.class, paramType.getType());
+        Type argument = paramType.getType();
+        return argument instanceof Class<?> ? ofList(paramType.getRawType()) : of(List.class, argument);
     }
 
     public static <K, V> ValueType<Map<K, V>> ofMap(final @NotNull Class<K> keyType, final @NotNull Class<V> valueType) {

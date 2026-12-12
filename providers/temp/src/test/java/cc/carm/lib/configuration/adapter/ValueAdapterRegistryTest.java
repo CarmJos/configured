@@ -43,6 +43,7 @@ public class ValueAdapterRegistryTest {
             ValueType.of(Map.Entry.class, String.class, Integer.class));
         assertSame(ValueType.of(SpecificValue.class), ValueType.of(new SpecificValue()));
         assertSame(ValueType.INTEGER, ValueType.of(Integer.class));
+        assertSame(ValueType.ofList(Integer.class), ValueType.ofList(ValueType.INTEGER));
     }
 
     @Test
@@ -64,6 +65,9 @@ public class ValueAdapterRegistryTest {
         assertSame(integers, registry.adapterOf(ValueType.ofList(Integer.class)));
         assertSame(integers, registry.adapterOf(captured));
         assertEquals(Collections.singletonList(17), holder.deserialize(ValueType.ofList(Integer.class), "17"));
+        assertEquals(2, registry.adapterCache.size());
+        registry.register(integers);
+        registry.unregister(SpecificValue.class);
         assertEquals(2, registry.adapterCache.size());
     }
 
