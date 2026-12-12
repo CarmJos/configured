@@ -108,6 +108,11 @@ public abstract class ConfigureSource<
     }
 
     @Override
+    public boolean contains(@NotNull String path) {
+        return section().contains(path);
+    }
+
+    @Override
     public @NotNull @UnmodifiableView Map<String, Object> asMap() {
         return section().asMap();
     }

@@ -53,12 +53,19 @@ public abstract class AbstractMapSection<R extends AbstractMapSection<R>> implem
 
     @Override
     public boolean contains(@NotNull String path) {
-        R section = getSectionFor(path);
-        if (section == this) {
-            return this.data().containsKey(path);
-        } else {
-            return section.contains(childPath(path));
+        return containsPath(path, pathSeparator());
+    }
+
+    private boolean containsPath(String path, char separator) {
+        if (data().containsKey(path)) return true;
+
+        // A raw key may itself include the separator. Match getKeys(true) without flattening unrelated branches.
+        for (int i = path.indexOf(separator); i >= 0; i = path.indexOf(separator, i + 1)) {
+            Object child = data().get(path.substring(0, i));
+            if (child instanceof AbstractMapSection<?> &&
+                ((AbstractMapSection<?>) child).containsPath(path.substring(i + 1), separator)) return true;
         }
+        return false;
     }
 
     public @NotNull Map<String, Object> data() {
@@ -118,7 +125,7 @@ public abstract class AbstractMapSection<R extends AbstractMapSection<R>> implem
     public void set(@NotNull String path, @Nullable Object value) {
         if (value instanceof Map) value = createSection(path, (Map<?, ?>) value);
 
-        R section = getSectionFor(path);
+        R section = getOrCreateSectionFor(path);
         if (section == this) {
             // Even this value is null, we still need to put it in the map
             // to ensure that the path is marked as existing.
@@ -130,22 +137,25 @@ public abstract class AbstractMapSection<R extends AbstractMapSection<R>> implem
 
     @Override
     public void remove(@NotNull String path) {
-        R section = getSectionFor(path);
-        if (section != this) {
-            section.remove(childPath(path));
-        } else {
+        int index = path.indexOf(pathSeparator());
+        if (index < 0) {
             this.data.remove(path);
+            return;
         }
+        ConfigureSection child = getSection(path.substring(0, index));
+        if (child != null) child.remove(path.substring(index + 1));
     }
 
     @Override
     public @Nullable Object get(@NotNull String path) {
-        R section = getSectionFor(path);
-        return section == this ? data.get(path) : section.get(childPath(path));
+        int index = path.indexOf(pathSeparator());
+        if (index < 0) return data.get(path);
+        ConfigureSection child = getSection(path.substring(0, index));
+        return child == null ? null : child.get(path.substring(index + 1));
     }
 
     @SuppressWarnings("unchecked")
-    private R getSectionFor(String path) {
+    private R getOrCreateSectionFor(String path) {
         int index = path.indexOf(pathSeparator());
         if (index == -1) return self();
 

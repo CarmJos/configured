@@ -74,7 +74,7 @@ public class ImmutableSection implements ConfigureSection {
     @Override
     public @Nullable ConfigureSection getSection(@NotNull String path) {
         ConfigureSection get = raw().getSection(path);
-        if (!(get instanceof ImmutableSection)) {
+        if (get != null && !(get instanceof ImmutableSection)) {
             return new ImmutableSection(this, get);
         }
         return get;
