@@ -68,8 +68,7 @@ public abstract class CollectionConfigValue<
     @Override
     public @NotNull C get() {
         if (!cacheExpired()) {
-            C value = getCachedOrDefault();
-            return value != null ? value : createCollection();
+            return getCachedOrDefault(getCachedValue() == null ? createCollection() : null);
         }
         // Data that is outdated and needs to be parsed again.
         C set = createCollection();
@@ -80,8 +79,9 @@ public abstract class CollectionConfigValue<
             ValueParser<V> parser = parser();
             if (parser == null) return getDefaultFirst(set);
 
-            int i = 0;
+            int i = -1;
             for (Object dataVal : data) {
+                i++;
                 if (dataVal == null) continue;
                 try {
                     set.add(withValidated(parser.parse(holder(), paramType(), dataVal)));

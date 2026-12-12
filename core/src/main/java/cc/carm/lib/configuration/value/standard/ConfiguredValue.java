@@ -163,17 +163,19 @@ public class ConfiguredValue<V> extends CachedConfigValue<V, V> {
      */
     @Override
     public void set(@Nullable V value) {
-        updateCache(value); // Update cache
         if (value == null) {
             setData(null);
+            updateCache(null);
             return;
         }
 
         try {
             ValueSerializer<V> serializer = serializer();
-            if (serializer == null) return; // No serializer, do nothing.
-
-            setData(serializer.serialize(holder(), type(), withValidated(value)));
+            if (serializer != null) {
+                setData(serializer.serialize(holder(), type(), withValidated(value)));
+            }
+            // Leave the last accepted value intact if validation, serialization or storage failed.
+            updateCache(value);
         } catch (Exception e) {
             throwing(e);
         }
@@ -181,4 +183,3 @@ public class ConfiguredValue<V> extends CachedConfigValue<V, V> {
     }
 
 }
-

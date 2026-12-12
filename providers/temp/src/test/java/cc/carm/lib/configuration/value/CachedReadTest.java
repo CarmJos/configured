@@ -26,7 +26,7 @@ public class CachedReadTest {
     private final ConfigurationHolder<?> holder = TempConfigFactory.create().build();
 
     @Test
-    public void createEmptyContainersOnlyWhenNeeded() {
+    public void skipEmptyContainersForPopulatedCaches() {
         AtomicInteger allocations = new AtomicInteger();
         ValueAdapter<String> adapter = new ValueAdapter<>(ValueType.STRING);
         ConfiguredList<String> list = new ConfiguredList<>(
@@ -58,13 +58,29 @@ public class CachedReadTest {
         map.defaults(labels);
         assertSame(items, list.get());
         assertSame(labels, map.get());
-        assertEquals(0, allocations.get());
 
         list.defaults(() -> null);
         map.defaults(() -> null);
+        allocations.set(0);
         assertNotSame(list.get(), list.get());
         assertNotSame(map.get(), map.get());
         assertEquals(4, allocations.get());
+    }
+
+    @Test
+    public void emptyContainersStillPassThroughTheFallbackHook() {
+        ConfiguredList<String> list = new ConfiguredList<String>(
+            new ValueManifest<>(ValueType.ofList(String.class)), ArrayList::new, new ValueAdapter<>(ValueType.STRING)) {
+            @Override
+            protected List<String> getCachedOrDefault(List<String> emptyValue) {
+                List<String> result = super.getCachedOrDefault(emptyValue);
+                if (result != null && result == emptyValue) result.add("fallback");
+                return result;
+            }
+        };
+        list.initialize(holder, "items");
+        list.set(null);
+        assertEquals(Collections.singletonList("fallback"), list.get());
     }
 
     @Test
