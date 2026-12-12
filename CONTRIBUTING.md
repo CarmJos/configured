@@ -49,16 +49,16 @@ Out-of-scope (likely to be declined):
 
 ## 3. Getting Started (Environment & Build)
 Requirements:
-- JDK 8 (minimum). Later JDKs may work but target bytecode is 1.8.
-- Maven 3.8+ (Wrapper optional; project assumes standard mvn).
+- Use JDK 21 for the full build, as in CI. Core targets Java 8 and the record feature targets Java 16.
+- Use Maven 3.9.x with `mvn` on your path.
 
-Build all modules:
+Build all modules locally without signing release artifacts.
 ```bash
-mvn -q clean verify
+mvn -q clean verify -Dgpg.skip
 ```
 Skip tests (NOT recommended for PR validation):
 ```bash
-mvn -q clean install -DskipTests
+mvn -q clean install -DskipTests -Dgpg.skip
 ```
 Run a single module:
 ```bash
@@ -97,7 +97,7 @@ Never force push to main. Force pushes allowed only to your own feature branches
 ## 7. Pull Request Guidelines
 Checklist before opening a PR:
 - Linked to at least one Issue (unless trivial doc fix)
-- Passes `mvn verify`
+- Passes `mvn verify -Dgpg.skip` locally
 - Adds or updates tests covering new behavior / bug
 - Includes JavaDoc / README / CHANGELOG fragment if user-facing
 - No unrelated refactors or formatting churn
@@ -207,4 +207,3 @@ Portions inspired by widely adopted open-source guidelines (Kotlin, Spring, Apac
 
 ---
 Thank you for helping build a robust configuration ecosystem!
-

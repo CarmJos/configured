@@ -19,9 +19,9 @@
     <artifactId>configured-feature-multi</artifactId>
     <packaging>jar</packaging>
 
-    <name>Configured - Record Feature</name>
+    <name>Configured - Multi Feature</name>
     <url>https://github.com/CarmJos/configured</url>
-    <description>Provides Java record type support for the Configured framework.</description>
+    <description>Manages multiple configuration holders and files.</description>
 
 
     <dependencies>

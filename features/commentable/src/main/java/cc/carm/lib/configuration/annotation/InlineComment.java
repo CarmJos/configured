@@ -38,7 +38,7 @@ public @interface InlineComment {
      *   section:
      *     foo:
      *       some:
-     *         lover: "bar" <- not matched so no comments
+     *         lover: "bar"
      *         bar: "foobar" # Comment Contents
      *       other:
      *         bar: "foobar" # Comment Contents

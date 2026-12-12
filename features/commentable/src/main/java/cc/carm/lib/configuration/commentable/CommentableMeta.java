@@ -29,7 +29,7 @@ public interface CommentableMeta {
 
     /**
      * Configuration's {@link InlineComment}
-     * <p> Map< regex, comment > , regex is used to match the key, null for current path.
+     * <p>Maps each path regex to its comment. A {@code null} key applies to the current path.
      *
      * @see InlineComment
      */
