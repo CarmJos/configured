@@ -15,12 +15,14 @@ import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 import org.yaml.snakeyaml.nodes.*;
+import org.yaml.snakeyaml.reader.ReaderException;
 import org.yaml.snakeyaml.reader.UnicodeReader;
 import org.yaml.snakeyaml.representer.Representer;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.Reader;
+import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -132,12 +134,19 @@ public class YAMLSource
 
     public @NotNull SourcedSection loadFromString(@NotNull String data) throws Exception {
         MappingNode mappingNode;
-        try (Reader reader = new UnicodeReader(new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8)))) {
-            Node rawNode = this.yaml.compose(reader);
-            mappingNode = (MappingNode) rawNode;
+        try (StringReader reader = new StringReader(data)) {
+            if (data.startsWith("\uFEFF")) reader.skip(1);
+            mappingNode = (MappingNode) this.yaml.compose(reader);
+        } catch (ReaderException ex) {
+            int codePoint = ex.getCodePoint();
+            if (codePoint < Character.MIN_SURROGATE || codePoint > Character.MAX_SURROGATE) throw ex;
+
+            // Preserve the UTF-8 encoder's replacement of unpaired surrogates.
+            try (Reader reader = new UnicodeReader(new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8)))) {
+                mappingNode = (MappingNode) this.yaml.compose(reader);
+            }
         }
         if (mappingNode == null) return SourcedSection.root(this);
-
 
         Map<String, Object> map = new LinkedHashMap<>();
         this.constructMap(mappingNode, map);
