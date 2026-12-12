@@ -11,12 +11,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
@@ -143,6 +145,78 @@ public class ValueAdapterRegistryTest {
             writer.get(10, TimeUnit.SECONDS);
             for (Future<?> reader : readers) reader.get(10, TimeUnit.SECONDS);
             assertNull(registry.adapterOf(SpecificValue.class));
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    @Test
+    public void overriddenSettersRunOutsideRegistryLock() throws Exception {
+        ConfigurationHolder<?> holder = TempConfigFactory.create().build();
+        ValueAdapterRegistry registry = holder.adapters();
+        ValueType<SpecificValue> type = ValueType.of(SpecificValue.class);
+        ValueAdapter<SpecificValue> adapter = new ValueAdapter<SpecificValue>(type) {
+            @Override
+            public ValueAdapter<SpecificValue> serializer(ValueSerializer<SpecificValue> serializer) {
+                assertFalse(Thread.holdsLock(registry));
+                return super.serializer(serializer);
+            }
+
+            @Override
+            public ValueAdapter<SpecificValue> parser(ValueParser<SpecificValue> parser) {
+                assertFalse(Thread.holdsLock(registry));
+                return super.parser(parser);
+            }
+        };
+        registry.register(adapter);
+
+        ValueSerializer<SpecificValue> serializer = (provider, valueType, value) -> "custom";
+        ValueParser<SpecificValue> parser = (provider, valueType, data) -> new SpecificValue();
+        registry.register(type, serializer);
+        registry.register(type, parser);
+        assertSame(serializer, adapter.serializer());
+        assertSame(parser, adapter.parser());
+
+        registry.register(type, serializer, parser);
+        registry.register(ValueType.STRING, type, value -> new SpecificValue(), value -> "derived");
+        assertSame(adapter, registry.adapterOf(type));
+        assertEquals("derived", holder.serialize(new SpecificValue()));
+        assertTrue(holder.deserialize(type, "input") instanceof SpecificValue);
+    }
+
+    @Test
+    public void concurrentRegistrationsKeepBuiltInAdapterPairsTogether() throws Exception {
+        ConfigurationHolder<?> holder = TempConfigFactory.create().build();
+        ValueAdapterRegistry registry = holder.adapters();
+        ValueAdapter<Integer> adapter = registry.adapterOf(ValueType.INTEGER);
+        ValueSerializer<Integer> firstSerializer = (provider, type, value) -> "first";
+        ValueParser<Integer> firstParser = (provider, type, data) -> 1;
+        ValueSerializer<Integer> secondSerializer = (provider, type, value) -> "second";
+        ValueParser<Integer> secondParser = (provider, type, data) -> 2;
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        CyclicBarrier paired = new CyclicBarrier(2);
+        try {
+            Future<?> first = workers.submit(() -> {
+                for (int i = 0; i < 1000; i++) {
+                    paired.await(5, TimeUnit.SECONDS);
+                    registry.register(ValueType.INTEGER, firstSerializer, firstParser);
+                    paired.await(5, TimeUnit.SECONDS);
+                    ValueSerializer<Integer> serializer = adapter.serializer();
+                    assertTrue(serializer == firstSerializer || serializer == secondSerializer);
+                    assertSame(serializer == firstSerializer ? firstParser : secondParser, adapter.parser());
+                }
+                return null;
+            });
+            Future<?> second = workers.submit(() -> {
+                for (int i = 0; i < 1000; i++) {
+                    paired.await(5, TimeUnit.SECONDS);
+                    registry.register(ValueType.INTEGER, secondSerializer, secondParser);
+                    paired.await(5, TimeUnit.SECONDS);
+                }
+                return null;
+            });
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
         } finally {
             workers.shutdownNow();
         }

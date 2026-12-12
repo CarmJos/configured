@@ -15,6 +15,17 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ValueAdapterRegistry {
 
     private static final ValueAdapter<?> NO_ADAPTER = new ValueAdapter<>(ValueType.OBJECT);
+    private static final ClassValue<Boolean> CUSTOM_SETTERS = new ClassValue<Boolean>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            try {
+                return type.getMethod("serializer", ValueSerializer.class).getDeclaringClass() != ValueAdapter.class
+                    || type.getMethod("parser", ValueParser.class).getDeclaringClass() != ValueAdapter.class;
+            } catch (NoSuchMethodException | SecurityException ignored) {
+                return true;
+            }
+        }
+    };
 
     protected final Set<ValueAdapter<?>> adapters = new HashSet<>();
     protected final Map<ValueType<?>, ValueAdapter<?>> adapterCache = new ConcurrentHashMap<>();
@@ -25,9 +36,9 @@ public class ValueAdapterRegistry {
         register(ValueType.of(from), ValueType.of(to), parser, serializer);
     }
 
-    public synchronized <FROM, TO> void register(@NotNull ValueType<FROM> from, @NotNull ValueType<TO> to,
-                                                 @Nullable DataFunction<FROM, TO> parser,
-                                                 @Nullable DataFunction<TO, FROM> serializer) {
+    public <FROM, TO> void register(@NotNull ValueType<FROM> from, @NotNull ValueType<TO> to,
+                                    @Nullable DataFunction<FROM, TO> parser,
+                                    @Nullable DataFunction<TO, FROM> serializer) {
         ValueAdapter<FROM> fromAdapter = adapterOf(from);
         if (fromAdapter == null) throw new IllegalArgumentException("No adapter for type " + from);
         register(to,
@@ -44,39 +55,48 @@ public class ValueAdapterRegistry {
         register(ValueType.of(type), serializer);
     }
 
-    public synchronized <T> void register(@NotNull ValueType<T> type, @NotNull ValueSerializer<T> serializer) {
-        ValueAdapter<T> existing = adapterOf(type);
-        if (existing != null) {
-            existing.serializer(serializer);
-        } else {
-            register(new ValueAdapter<>(type, serializer, null));
-        }
+    public <T> void register(@NotNull ValueType<T> type, @NotNull ValueSerializer<T> serializer) {
+        register(type, serializer, null, true, false);
     }
 
     public <T> void register(@NotNull Class<T> type, @NotNull ValueParser<T> deserializer) {
         register(ValueType.of(type), deserializer);
     }
 
-    public synchronized <T> void register(@NotNull ValueType<T> type, @NotNull ValueParser<T> deserializer) {
-        ValueAdapter<T> existing = adapterOf(type);
-        if (existing != null) {
-            existing.parser(deserializer);
-        } else {
-            register(new ValueAdapter<>(type, null, deserializer));
-        }
+    public <T> void register(@NotNull ValueType<T> type, @NotNull ValueParser<T> deserializer) {
+        register(type, null, deserializer, false, true);
     }
 
-    public synchronized <T> void register(@NotNull ValueType<T> type,
-                                          @Nullable ValueSerializer<T> serializer,
-                                          @Nullable ValueParser<T> deserializer) {
+    public <T> void register(@NotNull ValueType<T> type,
+                             @Nullable ValueSerializer<T> serializer,
+                             @Nullable ValueParser<T> deserializer) {
         if (serializer == null && deserializer == null) return;
-        ValueAdapter<T> existing = adapterOf(type);
-        if (existing != null) {
-            if (serializer != null) existing.serializer(serializer);
-            if (deserializer != null) existing.parser(deserializer);
-        } else {
-            register(new ValueAdapter<>(type, serializer, deserializer));
+        register(type, serializer, deserializer, serializer != null, deserializer != null);
+    }
+
+    private <T> void register(ValueType<T> type, @Nullable ValueSerializer<T> serializer,
+                              @Nullable ValueParser<T> deserializer, boolean setSerializer, boolean setParser) {
+        ValueAdapter<T> existing;
+        synchronized (this) {
+            existing = adapterOf(type);
+            if (existing == null) {
+                register(new ValueAdapter<>(type, serializer, deserializer));
+                return;
+            }
+            if (!CUSTOM_SETTERS.get(existing.getClass())) {
+                // Keep concurrent registrations of built-in parser and serializer pairs ordered.
+                updateAdapter(existing, serializer, deserializer, setSerializer, setParser);
+                return;
+            }
         }
+        // An overridden setter may call into a source or another registry.
+        updateAdapter(existing, serializer, deserializer, setSerializer, setParser);
+    }
+
+    private static <T> void updateAdapter(ValueAdapter<T> adapter, @Nullable ValueSerializer<T> serializer,
+                                          @Nullable ValueParser<T> deserializer, boolean setSerializer, boolean setParser) {
+        if (setSerializer) adapter.serializer(serializer);
+        if (setParser) adapter.parser(deserializer);
     }
 
     public void unregister(@NotNull Class<?> type) {
