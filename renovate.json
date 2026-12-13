@@ -10,6 +10,15 @@
       "automerge": true
     },
     {
+      "description": "Let Renovate merge Maven plugin updates, including major and 0.x releases, after CI passes",
+      "matchManagers": ["maven"],
+      "matchDepTypes": ["build"],
+      "matchPackageNames": ["*:maven-*-plugin", "*:*-maven-plugin"],
+      "dependencyDashboardApproval": false,
+      "automerge": true,
+      "platformAutomerge": false
+    },
+    {
       "description": "Manage Java runtime and toolchain versions manually to preserve Java 8 support",
       "matchDatasources": ["java-version"],
       "enabled": false
