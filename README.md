@@ -262,10 +262,10 @@ Many thanks to Jetbrains for kindly providing a license for us to work on this a
 
 [![](https://resources.jetbrains.com/storage/products/company/brand/logos/jb_beam.svg)](https://www.jetbrains.com/?from=https://github.com/CarmJos/configured)
 
-Many thanks to [ArtformGames](https://github.com/ArtformGames) for their
+Many thanks to [EashweaverGames](https://github.com/EashweaverGames) for their
 strong support and active contribution to this project!
 
-<img src="https://raw.githubusercontent.com/ArtformGames/.github/master/logo/logo_full.svg" width="317px" height="117px" alt="ArtformGames">
+<img src="https://raw.githubusercontent.com/EashweaverGames/.github/master/logo/logo_full.svg" width="317px" height="117px" alt="EashweaverGames">
 
 ## Open Source License
 
