@@ -276,13 +276,13 @@ configured for MineCraft!
 
 感谢您对开源项目的支持！
 
-万分感谢 Jetbrains 为我们提供了从事此项目和其他开源项目的许可！
+万分感谢 JetBrains 为我们提供了从事此项目和其他开源项目的许可！
 
 [![](https://resources.jetbrains.com/storage/products/company/brand/logos/jb_beam.svg)](https://www.jetbrains.com/?from=https://github.com/CarmJos/configured)
 
-万分感谢来自 [ArtformGames](https://github.com/ArtformGames) 对本项目的大力支持与积极贡献！
+万分感谢来自 [EashweaverGames](https://github.com/EashweaverGames) 对本项目的大力支持与积极贡献！
 
-<img src="https://raw.githubusercontent.com/ArtformGames/.github/master/logo/logo_full.svg" width="317px" height="117px" alt="ArtformGames">
+<img src="https://raw.githubusercontent.com/EashweaverGames/.github/master/logo/logo_full.svg" width="317px" height="117px" alt="EashweaverGames">
 
 ## 开源协议
 
