@@ -16,7 +16,7 @@
         <maven.javadoc.skip>true</maven.javadoc.skip>
         <maven.deploy.skip>true</maven.deploy.skip>
 
-        <deps.mysql-driver.version>8.2.0</deps.mysql-driver.version>
+        <deps.mysql-driver.version>26.10.0</deps.mysql-driver.version>
         <log4j.version>2.26.1</log4j.version>
     </properties>
     <artifactId>configured-demo</artifactId>
