@@ -43,6 +43,10 @@ public abstract class MultiFileConfiguration<K, T> extends MultiConfiguration<K,
         return key.toString();
     }
 
+    private @NotNull File fileForKey(@NotNull K key) {
+        return new File(dataFolder, keyToFilename(key) + extensionSuffix);
+    }
+
     public abstract ConfigurationHolder<?> loadHolder(@NotNull File file);
 
     @Override
@@ -55,8 +59,7 @@ public abstract class MultiFileConfiguration<K, T> extends MultiConfiguration<K,
         ConfigurationHolder<?> loaded = holders.get(key);
         if (loaded != null) return loaded;
 
-        File file = new File(dataFolder, keyToFilename(key) + this.extensionSuffix);
-        ConfigurationHolder<?> created = loadHolder(file);
+        ConfigurationHolder<?> created = loadHolder(fileForKey(key));
         holders.put(key, created);
         return created;
     }
@@ -66,7 +69,7 @@ public abstract class MultiFileConfiguration<K, T> extends MultiConfiguration<K,
         ConfigurationHolder<?> loaded = holders.remove(key);
         if (loaded == null) return;
 
-        File file = new File(dataFolder, key + ".yml");
+        File file = fileForKey(key);
         if (file.exists()) file.delete();
     }
 
